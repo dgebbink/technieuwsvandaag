@@ -255,6 +255,19 @@ def build_crontab(
         f">> {_AMS_SCRIPTS}/mail_agent.log 2>&1",
     ]
 
+    # Stream-simulator — bemonstert de browser-hosts tijdens een schemavenster
+    # (→ browser_window.log). Elke 2 minuten, ook buiten de vrijdagshow: het
+    # script kijkt zelf in status.json of er een venster loopt en doet anders
+    # niets, zodat een nieuw schema in config.json vanzelf meegenomen wordt.
+    # Stond in juli los in de crontab en verdween bij de eerstvolgende
+    # regeneratie hierboven. Zie stream-simulator/watch_browsers.sh.
+    _SIM = "/home/dgebbink/projects/stream-simulator"
+    lines += [
+        "",
+        "# Stream-simulator: browser-hosts bemonsteren tijdens een venster (elke 2 min)",
+        f"*/2 * * * * bash {_SIM}/watch_browsers.sh 2>> {_SIM}/watch_browsers.err.log",
+    ]
+
     return "\n".join(lines) + "\n"
 
 
