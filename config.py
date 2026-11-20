@@ -116,10 +116,19 @@ UNLABELED_IMAGE_DIR: Path = BASE_DIR / "unlabeled"
 UNLABELED_RETENTION_DAYS: int = int(os.environ.get("UNLABELED_RETENTION_DAYS", "21"))
 
 IMAGE_DISTRIBUTION_FILE: Path = BASE_DIR / "image_distribution.json"
+# Ingrediënten van het beeld (2026-11-21). Daarvoor stonden hier alleen sekse,
+# groep/solo en kleding, met één vast decor (licht kantoor met schermen) en een
+# lange vaste styling: alle beelden leken op elkaar. Nu wisselen ook omgeving,
+# camerastandpunt en licht, en houdt de prompt het per onderdeel kort.
 IMAGE_DISTRIBUTION_TARGETS: dict = {
-    "gender": {
-        "a woman": 85,
-        "a man": 15,
+    # Vooral vrouwen, maar niet steeds hetzelfde beeld: ook gemengd, een man of
+    # alleen het product of de plek.
+    "people": {
+        "woman_solo": 45,
+        "women_group": 15,
+        "mixed_group": 15,
+        "man_solo": 10,
+        "none": 15,
     },
     "ethnicity": {
         "Black": 1,
@@ -128,30 +137,32 @@ IMAGE_DISTRIBUTION_TARGETS: dict = {
         "Middle Eastern": 1,
         "white": 1,
         "mixed-race": 1,
+        "Latina": 1,
     },
     "age_bucket": {
-        "20-22": 1,
-        "23-26": 1,
-        "27-30": 1,
+        "20-24": 1,
+        "25-29": 1,
+        "30-34": 1,
+        "35-40": 1,
     },
-    "scene_population": {
-        "group": 60,
-        "solo": 40,
+    # Kantoor nog maar ~1 op de 9: dat was het decor van vrijwel elk beeld.
+    "setting": {
+        "home": 1, "street": 1, "transit": 1, "cafe": 1, "outdoors": 1,
+        "workshop": 1, "event": 1, "lab": 1, "office": 1,
     },
-    # Kledingstijl van de personen in beeld. Zonder deze dimensie koos het
-    # beeldmodel standaard zakelijke kantoorkleding bij élk artikel, waardoor de
-    # beelden onderling inwisselbaar werden. Casual is de huisstijl (8 van de
-    # 10), streetwear de afwisseling (2 van de 10). ('vintage' zat hier kort
-    # bij, maar retro kleding paste niet bij een nieuwssite over techniek van
-    # vandaag — 2026-08-15 eruit.)
-    "outfit": {
-        "casual": 80,
-        "streetwear": 20,
+    "shot": {
+        "closeup": 1, "portrait": 1, "medium": 1, "wide": 1, "overhead": 1, "low": 1,
+    },
+    "light": {
+        "daylight": 1, "golden": 1, "evening": 1, "dusk": 1, "overcast": 1,
     },
 }
 # Onafhankelijke random toggle (geen convergentie-tracking): kans dat de
-# ethniciteit expliciet in de solo person-instructie wordt benoemd.
-IMAGE_MENTION_ETHNICITY_PROBABILITY: float = 0.30
+# afkomst expliciet wordt benoemd bij één persoon in beeld.
+IMAGE_MENTION_ETHNICITY_PROBABILITY: float = 0.50
+# Zoveel recente beelden gaan mee in de prompt, met de opdracht ervan af te wijken.
+IMAGE_RECENT_MEMORY: int = 6
+
 
 # Welke dienst de beelden maakt bij IMAGE_STRATEGY=generate: 'fal' (FAL.ai
 # flux/dev) of 'nanobanana' (Nano Banana 2 / Gemini 3.1 Flash Image). Wordt bij

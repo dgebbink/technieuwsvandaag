@@ -28,6 +28,7 @@ from config import (
     IMAGE_DISTRIBUTION_FILE,
     IMAGE_DISTRIBUTION_TARGETS,
     IMAGE_MENTION_ETHNICITY_PROBABILITY,
+    IMAGE_RECENT_MEMORY,
 )
 from ai_processor import _call_claude, _extract_json
 from image_providers import ImageProviderError, get_fallback_providers, get_image_provider
@@ -146,117 +147,130 @@ def _pick_balanced(dimension: str, weights: dict, state: dict) -> str:
 
 
 def generate_person_variant() -> dict:
-    """Kies een persoonsbeschrijving voor de beeldprompt via een persistente
-    teller, zodat de werkelijke verdeling per dimensie naar de doelen in
-    config.IMAGE_DISTRIBUTION_TARGETS convergeert in plaats van puur toeval.
+    """Kies de ingrediënten van het beeld via een persistente teller, zodat de
+    werkelijke verdeling per dimensie naar config.IMAGE_DISTRIBUTION_TARGETS
+    convergeert in plaats van puur toeval.
 
-    Post: dict met keys gender, ethnicity, age, scene_population, outfit en
-          mention_ethnicity. De teller in IMAGE_DISTRIBUTION_FILE is bijgewerkt
-          voor de via convergentie gekozen dimensies (gender, ethnicity,
-          age_bucket, scene_population, outfit). mention_ethnicity is een losse random
-          toggle (geen convergentie-tracking) die alleen bepaalt of de
-          ethniciteit wordt benoemd in de solo-template; alle dimensies worden
-          onafhankelijk van elkaar getrokken.
+    Sinds 2026-11-21 gaat het niet meer alleen om de persoon maar ook om omgeving,
+    camerastandpunt en licht. Daarvoor schreef de prompt één vast decor voor (licht
+    kantoor met schermen) en een lange, vaste beschrijving van uiterlijk en
+    kleding; het beeldmodel maakte daar steeds hetzelfde beeld van.
+
+    Post: dict met keys people, gender, scene_population, ethnicity, age,
+          mention_ethnicity, setting, shot en light. gender en scene_population
+          zijn afgeleid van people (voor de sekse-check en describe_variant).
+          De teller in IMAGE_DISTRIBUTION_FILE is bijgewerkt.
     """
     state = _load_distribution_state()
     targets = IMAGE_DISTRIBUTION_TARGETS
 
-    gender = _pick_balanced("gender", targets["gender"], state)
+    people = _pick_balanced("people", targets["people"], state)
     ethnicity = _pick_balanced("ethnicity", targets["ethnicity"], state)
-
     age_bucket = _pick_balanced("age_bucket", targets["age_bucket"], state)
     low, high = (int(part) for part in age_bucket.split("-"))
     age = random.randint(low, high)
-
-    scene_population = _pick_balanced(
-        "scene_population", targets["scene_population"], state
-    )
-    outfit = _pick_balanced("outfit", targets["outfit"], state)
+    setting = _pick_balanced("setting", targets["setting"], state)
+    shot = _pick_balanced("shot", targets["shot"], state)
+    light = _pick_balanced("light", targets["light"], state)
 
     _save_distribution_state(state)
 
-    # Losse, onafhankelijke toggle — niet meegenomen in de convergentie-tracking.
-    mention_ethnicity = random.random() < IMAGE_MENTION_ETHNICITY_PROBABILITY
-
+    gender, scene_population = _PEOPLE_DERIVED[people]
     variant = {
+        "people": people,
         "gender": gender,
+        "scene_population": scene_population,
         "ethnicity": ethnicity,
         "age": age,
-        "scene_population": scene_population,
-        "outfit": outfit,
-        "mention_ethnicity": mention_ethnicity,
+        # Losse toggle, niet in de teller: noem de afkomst alleen bij een solo-persoon.
+        "mention_ethnicity": random.random() < IMAGE_MENTION_ETHNICITY_PROBABILITY,
+        "setting": setting,
+        "shot": shot,
+        "light": light,
     }
-    logger.info("Beeld-persoonsvariant gekozen: %s", describe_variant(variant))
+    logger.info("Beeldvariant gekozen: %s", describe_variant(variant))
     return variant
 
 
-def describe_variant(variant: dict) -> str:
-    """Vat de gekozen persoonsvariant samen als leesbare regel (log + mail)."""
-    parts = [variant["gender"]]
-    # Toon de ethniciteit alleen als die ook daadwerkelijk in de prompt komt.
-    if variant.get("scene_population") == "solo" and variant.get("mention_ethnicity"):
-        parts.append(variant["ethnicity"])
-    parts.append(f"~{variant['age']} jr")
-    parts.append(variant.get("scene_population", "solo"))
-    if variant.get("outfit"):
-        parts.append(_OUTFIT_LABELS.get(variant["outfit"], variant["outfit"]))
-    return " · ".join(parts)
-
-
-# Vier person-instructie templates, gekozen op basis van scene_population en
-# (bij solo) de losse mention_ethnicity toggle.
-#
-# De sekse moet er letterlijk in blijven staan. Eerder vroeg de group-template
-# om "predominantly {gender_plural}" en verbood in dezelfde adem het beschrijven
-# van "individual demographic traits" — Claude loste die tegenspraak op door de
-# sekse wég te laten ("three young colleagues"), en flux/dev vult zo'n
-# genderloze groep standaard met mannen. In de logs raakte dat 25 van de 53
-# group-beelden. Vandaar de expliciete MUST + de verbodenwoordenlijst; de
-# harde garantie zit in _enforce_person_in_prompt().
-_PERSON_TEMPLATE_SOLO_WITH_ETHNICITY = (
-    "The scene MUST show one person: {gender}, {ethnicity}, around {age} years "
-    "old. The prompt MUST name that person literally as \"{gender}\" — never a "
-    "genderless substitute such as \"a person\", \"a professional\", "
-    "\"an engineer\" or \"someone\". {appearance}"
-)
-_PERSON_TEMPLATE_SOLO_NO_ETHNICITY = (
-    "The scene MUST show one person: {gender}, around {age} years old. The "
-    "prompt MUST name that person literally as \"{gender}\" — never a "
-    "genderless substitute such as \"a person\", \"a professional\", "
-    "\"an engineer\" or \"someone\". {appearance}"
-)
-_PERSON_TEMPLATE_GROUP = (
-    "The scene MUST show a small group of 2-4 people naturally collaborating, "
-    "and the prompt MUST name them literally as {gender_plural} around {age} "
-    "years old (for example: \"three {gender_plural} in their {age_words}\") — "
-    "never a genderless substitute such as \"colleagues\", \"people\", "
-    "\"professionals\", \"a team\" or \"individuals\". EVERY person in the "
-    "scene is {gender_plural}: do not add a colleague, a bystander or anyone "
-    "else of a different gender, not even in the background. Give them natural "
-    "variety in ethnicity and background, but do not single out one person's "
-    "ethnicity; keep the emphasis on the activity and setting. {appearance}"
-)
-
-# Meervoudsvorm van de gekozen sekse voor de group-template, zodat de groep
-# overwegend uit die sekse bestaat (i.p.v. de default male-mix van het model).
-_GENDER_PLURAL = {
-    "a woman": "women",
-    "a man": "men",
+# people → (gender, scene_population). gender is wat de sekse-check toetst.
+_PEOPLE_DERIVED = {
+    "woman_solo": ("a woman", "solo"),
+    "women_group": ("a woman", "group"),
+    "mixed_group": ("mixed", "group"),
+    "man_solo": ("a man", "solo"),
+    "none": ("", "none"),
 }
 
-# Standaard styling: neutraal en zakelijk.
-_APPEARANCE_DEFAULT_SOLO = (
-    "Style them as a confident, professional individual with a natural, genuine "
-    "expression, natural skin texture, and realistic proportions."
-)
-_APPEARANCE_DEFAULT_GROUP = (
-    "Natural skin texture and realistic proportions throughout."
-)
+_PEOPLE_LABELS = {
+    "woman_solo": "vrouw",
+    "women_group": "vrouwen",
+    "mixed_group": "gemengde groep",
+    "man_solo": "man",
+    "none": "geen mensen",
+}
+
+# Omgeving, camerastandpunt en licht: kort gehouden, zodat Claude zelf invult hóé
+# het eruitziet. Lange vaste beschrijvingen leverden steeds hetzelfde beeld op.
+_SETTINGS = {
+    "home": "at home, in a lived-in kitchen or living room",
+    "street": "outdoors on a city street or square",
+    "transit": "on a train or tram, or in a station",
+    "cafe": "in a café or coffee bar",
+    "outdoors": "outside in nature: a park, a beach or a waterfront",
+    "workshop": "in a workshop or makerspace with tools and hardware",
+    "event": "at a stage, conference or live event",
+    "lab": "in a research lab or server room",
+    "office": "in an office or co-working space",
+}
+_SHOTS = {
+    "closeup": "a close-up detail shot (hands, a device or an object)",
+    "portrait": "a portrait-style shot centred on the main subject",
+    "medium": "a medium shot",
+    "wide": "a wide shot where the surroundings tell the story",
+    "overhead": "seen from directly above",
+    "low": "from a low angle",
+}
+_LIGHTS = {
+    "daylight": "soft natural daylight",
+    "golden": "warm golden-hour sunlight",
+    "evening": "warm indoor evening light",
+    "dusk": "dusk, with the last daylight and colourful lights coming on",
+    "overcast": "bright overcast daylight",
+}
+_SETTING_LABELS = {
+    "home": "thuis", "street": "straat", "transit": "trein/station", "cafe": "café",
+    "outdoors": "buiten", "workshop": "werkplaats", "event": "evenement",
+    "lab": "lab", "office": "kantoor",
+}
+_SHOT_LABELS = {
+    "closeup": "close-up", "portrait": "portret", "medium": "halftotaal",
+    "wide": "wijd", "overhead": "van boven", "low": "van laag",
+}
+_LIGHT_LABELS = {
+    "daylight": "daglicht", "golden": "gouden uur", "evening": "avondlicht",
+    "dusk": "schemering", "overcast": "bewolkt",
+}
+
+
+def describe_variant(variant: dict) -> str:
+    """Vat de gekozen variant samen als leesbare regel (log + mail)."""
+    people = variant.get("people")
+    parts = [_PEOPLE_LABELS.get(people, variant.get("gender", "?"))]
+    if people != "none":
+        if variant.get("scene_population") == "solo" and variant.get("mention_ethnicity"):
+            parts.append(variant.get("ethnicity", ""))
+        if variant.get("age"):
+            parts.append(f"~{variant['age']} jr")
+    for key, labels in (("setting", _SETTING_LABELS), ("shot", _SHOT_LABELS),
+                        ("light", _LIGHT_LABELS)):
+        if variant.get(key):
+            parts.append(labels.get(variant[key], variant[key]))
+    return " · ".join(p for p in parts if p)
 
 
 def _age_words(age: int) -> str:
-    """Leesbare leeftijdsaanduiding voor de group-voorbeeldzin ('mid-twenties')."""
-    decade = {1: "teens", 2: "twenties", 3: "thirties"}.get(age // 10, "twenties")
+    """Leesbare leeftijdsaanduiding ('mid-twenties')."""
+    decade = {1: "teens", 2: "twenties", 3: "thirties", 4: "forties"}.get(age // 10, "twenties")
     if age % 10 <= 3:
         return f"early {decade}"
     if age % 10 <= 6:
@@ -265,221 +279,114 @@ def _age_words(age: int) -> str:
 
 
 def build_person_instruction(variant: dict) -> str:
-    """Bouw de person-instructie uit de gekozen variant.
+    """Eén korte zin over wie er in beeld is.
 
-    GROUP benoemt nooit ethniciteit (los van mention_ethnicity). SOLO benoemt de
-    ethniciteit alleen als mention_ethnicity true is. De kledingstijl komt er in
-    alle gevallen achteraan.
+    Bewust kort: een opsomming van huid, make-up, figuur en kleding gaf elke vrouw
+    hetzelfde gezicht en dezelfde outfit. De sekse moet er wél letterlijk in
+    blijven staan: een genderloze "colleague" wordt bij het beeldmodel een man
+    (zie _enforce_person_in_prompt()).
     """
-    if variant.get("scene_population") == "group":
-        gender_plural = _GENDER_PLURAL.get(variant["gender"], "people")
-        instruction = _PERSON_TEMPLATE_GROUP.format(
-            gender_plural=gender_plural,
-            age=variant["age"],
-            age_words=_age_words(variant["age"]),
-            appearance=build_appearance_clause(variant),
-        )
-    elif variant.get("mention_ethnicity"):
-        instruction = _PERSON_TEMPLATE_SOLO_WITH_ETHNICITY.format(
-            gender=variant["gender"],
-            ethnicity=variant["ethnicity"],
-            age=variant["age"],
-            appearance=build_appearance_clause(variant),
-        )
-    else:
-        instruction = _PERSON_TEMPLATE_SOLO_NO_ETHNICITY.format(
-            gender=variant["gender"],
-            age=variant["age"],
-            appearance=build_appearance_clause(variant),
-        )
-    outfit = build_outfit_clause(variant)
-    return f"{instruction} {outfit}".rstrip() if outfit else instruction
+    people = variant.get("people", "none")
+    ages = _age_words(variant.get("age", 27))
+    ethnicity = variant.get("ethnicity", "")
+    if people == "man_solo" and ethnicity == "Latina":
+        ethnicity = "Latino"
+    eth = f", {ethnicity}" if variant.get("mention_ethnicity") and ethnicity else ""
+    if people == "woman_solo":
+        return (f"People: one attractive woman in her {ages}{eth}, dressed for the "
+                "setting. Call her literally \"a woman\".")
+    if people == "man_solo":
+        return (f"People: one man in his {ages}{eth}, dressed for the setting. "
+                "Call him literally \"a man\".")
+    if people == "women_group":
+        return (f"People: two or three attractive women in their {ages}, of varied "
+                "backgrounds, dressed for the setting. Call them literally "
+                "\"women\"; no men in the frame.")
+    if people == "mixed_group":
+        return (f"People: a small mixed group of two to four women and men in their "
+                f"{ages}, of varied backgrounds, dressed for the setting. Name both "
+                "the women and the men explicitly.")
+    return ("People: none. Show the product, device, object or place itself, "
+            "without any people.")
 
 
-# Styling voor de vrouwelijke variant; de mannelijke houdt de neutrale basis.
-# De erotische omschrijving staat bewust bóvenop de zakelijke en niet in plaats
-# daarvan: de twee sluiten elkaar niet uit, en zonder die basis stond ze
-# tegenover het "confident, professional" van de mannelijke variant — een
-# verschil dat op een nieuwssite opvalt zodra je een paar artikelen achter
-# elkaar ziet.
-# Aparte clausule per scene_population: in een groep werkt een enkelvoudige,
-# op de camera gerichte omschrijving niet.
-_APPEARANCE_ATTRACTIVE_SOLO = (
-    "Style her like a confident woman with a natural, authentic expression, "
-    "natural skin texture and realistic proportions, wearing no makeup or "
-    "barely any makeup, who is simultaneously "
-    "slightly erotic: natural, well-formed figure. "
-    "Seductive yet confident and competent, never passive or decorative."
-)
-_APPEARANCE_ATTRACTIVE_GROUP = (
-    "Give them the appearance of confident professionals with a natural, "
-    "authentic expression, who are simultaneously subtly erotic: natural and "
-    "well-formed figures and "
-    # Bewust géén "fashionable" meer: de kledingstíjl komt sinds de outfit-
-    # dimensie uit build_outfit_clause(), en twee instructies over kleding in
-    # één prompt laat het model er willekeurig één van laten vallen. Deze
-    # clausule zegt alleen nog hóé de kleding zit, niet welke stijl het is.
-    "form-fitting clothing that flatters their figure. They are committed to "
-    "their work, never passive or decorative. Natural skin texture and "
-    "realistic proportions throughout, wearing no makeup or barely any makeup."
-)
-
-
-def build_appearance_clause(variant: dict) -> str:
-    """Kies de uiterlijk-styling voor deze variant.
-
-    Pre:  variant bevat gender en scene_population
-    Post: de attractieve styling bij gender 'a woman'; alle andere varianten
-          houden de neutrale, zakelijke styling.
-    """
-    group = variant.get("scene_population") == "group"
-    if variant.get("gender") != "a woman":
-        return _APPEARANCE_DEFAULT_GROUP if group else _APPEARANCE_DEFAULT_SOLO
-    return _APPEARANCE_ATTRACTIVE_GROUP if group else _APPEARANCE_ATTRACTIVE_SOLO
-
-
-# Kledingstijl, als eigen dimensie naast sekse/leeftijd (zie
-# IMAGE_DISTRIBUTION_TARGETS["outfit"]). De beeldmodellen kiezen zonder
-# instructie standaard zakelijke kantoorkleding, waardoor elk artikel hetzelfde
-# beeld opleverde. De teksten beschrijven kléding, niet de omgeving: de scène
-# blijft het lichte, moderne decor uit de nieuwsprompt.
-_OUTFIT_STYLES = {
-    "casual": (
-        "relaxed casual everyday clothing — a plain t-shirt, a soft knit sweater "
-        "or an open overshirt with jeans or chinos and simple sneakers; no suit, "
-        "no blazer, no formal office dress code"
-    ),
-    "streetwear": (
-        "contemporary streetwear — an oversized hoodie, a bomber or varsity "
-        "jacket, cargo or wide-leg trousers, chunky sneakers and optionally a cap "
-        "or beanie; urban and deliberately styled, no suit and no formal office "
-        "dress code"
-    ),
-}
-
-# Korte labels voor de log- en mailregel (describe_variant).
-_OUTFIT_LABELS = {
-    "casual": "casual",
-    "streetwear": "streetwear",
-}
-
-
-def build_outfit_clause(variant: dict) -> str:
-    """Bouw de kledinginstructie voor deze variant.
-
-    Pre:  variant is niet leeg; onbekende/ontbrekende outfit levert een lege
-          string, zodat een oude variant zonder deze dimensie blijft werken
-    Post: één zin die zegt wie wat draagt, passend bij solo of groep
-    """
-    description = _OUTFIT_STYLES.get(variant.get("outfit", ""))
-    if not description:
-        return ""
-    subject = (
-        "Every person in the scene wears"
-        if variant.get("scene_population") == "group"
-        else "The person in the scene wears"
+def build_scene_instruction(variant: dict) -> str:
+    """Omgeving, camerastandpunt en licht als één regel."""
+    return (
+        f"Setting: {_SETTINGS.get(variant.get('setting'), _SETTINGS['office'])}. "
+        f"Shot: {_SHOTS.get(variant.get('shot'), _SHOTS['medium'])}. "
+        f"Light: {_LIGHTS.get(variant.get('light'), _LIGHTS['daylight'])}."
     )
-    return f"{subject} {description}."
 
 
-# Markers waaraan te zien is dat de attractieve styling al in de prompt zit,
-# ook als Claude hem in eigen woorden herschreef.
-_ATTRACTIVE_MARKERS = (
-    "erotic",
-    "seductive",
-    "well-formed",
-    "form-fitting",
-    "alluring",
-)
+def _recent_images(state: dict) -> list[str]:
+    return [r for r in state.get("recent", []) if isinstance(r, str)][-IMAGE_RECENT_MEMORY:]
 
-# Markers waaraan te zien is dat de gevraagde kledingstijl al in de prompt zit,
-# ook als Claude hem in eigen woorden schreef. Bewust onderscheidende woorden:
-# overlap tussen de stijlen (sneakers, denim) zou de check laten slagen op de
-# verkeerde stijl. Slaat hij ten onrechte aan, dan blijft de instructie staan
-# die Claude al kreeg; dubbel aanhangen is de vervelendere uitkomst.
-_OUTFIT_MARKERS = {
-    "casual": ("casual", "t-shirt", "tshirt", "chinos", "knit sweater", "overshirt"),
-    "streetwear": ("streetwear", "hoodie", "bomber", "cargo", "wide-leg", "beanie",
-                   "oversized"),
-}
+
+def _remember_image(prompt: str, variant: dict) -> None:
+    """Zet een korte samenvatting van dit beeld in het geheugen, zodat de volgende
+    prompt er bewust van afwijkt (de teller alleen zorgt niet dat het onderwerp en
+    de compositie verschillen)."""
+    state = _load_distribution_state()
+    words = prompt.split()
+    gist = " ".join(words[:25]) + ("…" if len(words) > 25 else "")
+    recent = _recent_images(state) + [f"[{describe_variant(variant)}] {gist}"]
+    state["recent"] = recent[-IMAGE_RECENT_MEMORY:]
+    _save_distribution_state(state)
+
 
 # Woordpatronen om te toetsen of de gekozen sekse écht in de prompt staat.
 # \b voorkomt dat "man" matcht binnen "woman"/"human" en "men" binnen "women".
-_GENDER_PATTERNS = {
-    "a woman": r"\bwom[ae]n\b",
-    "a man": r"\b(?:man|men|male|males)\b",
-}
+_WOMEN_RE = r"\bwom[ae]n\b"
+_MEN_RE = r"\b(?:man|men|male|males)\b"
 
 
 def _enforce_person_in_prompt(prompt: str, variant: dict) -> str:
-    """Garandeer dat de gekozen persoonsvariant daadwerkelijk in de prompt staat.
+    """Garandeer dat de gekozen sekse daadwerkelijk in de prompt staat.
 
-    De prompt-instructie alleen is niet betrouwbaar gebleken: Claude liet de
-    sekse in bijna de helft van de group-prompts weg, waarna flux/dev er mannen
-    van maakte. Deze functie is de deterministische vangnetlaag — de instructie
-    zorgt voor een natuurlijk verweven formulering, dit zorgt dat het er hoe dan
-    ook staat.
+    Claude liet de sekse eerder in bijna de helft van de group-prompts weg, waarna
+    het beeldmodel er mannen van maakte. Dit is het deterministische vangnet.
+    Styling en kleding worden hier sinds 2026-11-21 níét meer bijgeplakt: dat
+    maakte de prompts lang en eenvormig.
 
     Pre:  variant is niet leeg (bij een gevoelig onderwerp niet aanroepen)
-    Post: prompt met, indien ontbrekend, een expliciete persoonszin erachter;
-          de uiterlijk-styling van build_appearance_clause() staat er altijd in
+    Post: prompt met, indien ontbrekend, een korte persoonszin erachter
     """
     if not variant:
         return prompt
-
-    gender = variant.get("gender", "")
-    pattern = _GENDER_PATTERNS.get(gender)
-    group = variant.get("scene_population") == "group"
+    people = variant.get("people")
     age = variant.get("age")
+    has_women = re.search(_WOMEN_RE, prompt, re.IGNORECASE)
+    has_men = re.search(_MEN_RE, prompt, re.IGNORECASE)
+    addition = ""
 
-    if pattern and not re.search(pattern, prompt, re.IGNORECASE):
-        if group:
-            plural = _GENDER_PLURAL.get(gender, "people")
-            addition = (
-                f" All the people in the scene are {plural} around {age} years old."
-            )
-        else:
-            addition = f" The person in the scene is {gender} around {age} years old."
-        logger.warning(
-            "Sekse ontbrak in de gegenereerde prompt (%s) — expliciet toegevoegd",
-            describe_variant(variant),
-        )
-        prompt = prompt.rstrip() + addition
+    if people == "woman_solo" and not has_women:
+        addition = f" The person in the scene is an attractive woman around {age}."
+    elif people == "man_solo" and not has_men:
+        addition = f" The person in the scene is a man around {age}."
+    elif people == "women_group":
+        if not has_women:
+            addition = f" All the people in the scene are women around {age}."
+        # Altijd afbakenen: anders zet het model er "a colleague" (= een man) bij.
+        addition += " No men appear anywhere in the frame."
+    elif people == "mixed_group" and not (has_women and has_men):
+        addition = f" The group includes both women and men around {age}."
+    elif people == "none" and (has_women or has_men):
+        logger.warning("Variant zonder mensen, maar de prompt noemt toch iemand")
 
-    # Een gemengde groep glipt anders door de sekse-check heen: de prompt noemt
-    # wél "women", maar zet er "one male colleague" of "and a colleague" naast
-    # (2× waargenomen in de logs). Daarom bij een groep altijd expliciet
-    # afbakenen — flux/dev maakt van een genderloze "colleague" standaard een man.
-    if group and gender in _GENDER_PLURAL:
-        plural = _GENDER_PLURAL[gender]
-        prompt = prompt.rstrip() + (
-            f" Every single person visible in the scene is one of the {plural}, "
-            f"all around {age} years old; no colleague, bystander or background "
-            "figure of any other gender appears anywhere in the frame."
-        )
+    if addition.strip() and not addition.strip().startswith("No men"):
+        logger.warning("Sekse ontbrak in de prompt (%s), aangevuld", describe_variant(variant))
 
-    # Claude herformuleert de styling meestal (en laat 'sexy' dan weg), dus
-    # toetsen op meerdere markers — anders wordt de clausule dubbel aangehangen.
-    if gender == "a woman":
-        low = prompt.lower()
-        if not any(marker in low for marker in _ATTRACTIVE_MARKERS):
-            logger.info("Uiterlijk-styling ontbrak in de prompt — expliciet toegevoegd")
-            prompt = prompt.rstrip() + " " + build_appearance_clause(variant)
-
-    # Zelfde vangnet voor de kledingstijl: zonder expliciete kleding in de prompt
-    # valt het beeldmodel terug op zakelijke kantoorkleding, en dan verdwijnt de
-    # variatie waarvoor deze dimensie bestaat.
-    outfit = variant.get("outfit", "")
-    markers = _OUTFIT_MARKERS.get(outfit)
-    if markers:
-        low = prompt.lower()
-        if not any(marker in low for marker in markers):
-            logger.info(
-                "Kledingstijl (%s) ontbrak in de prompt — expliciet toegevoegd", outfit
-            )
-            prompt = prompt.rstrip() + " " + build_outfit_clause(variant)
-
-    return prompt
+    # Zelfde vangnet voor de afkomst: in de proef van 2026-11-21 liet Claude
+    # "Black" weg en werd het een witte vrouw.
+    ethnicity = variant.get("ethnicity", "")
+    if people == "man_solo" and ethnicity == "Latina":
+        ethnicity = "Latino"
+    if (variant.get("mention_ethnicity") and people in ("woman_solo", "man_solo")
+            and ethnicity and ethnicity.lower() not in prompt.lower()):
+        addition += f" The {'woman' if people == 'woman_solo' else 'man'} is {ethnicity}."
+        logger.info("Afkomst ontbrak in de prompt, aangevuld: %s", ethnicity)
+    return prompt.rstrip() + addition if addition else prompt
 
 
 # Clausules over tekst in beeld horen er niet meer in (2026-08-11, op verzoek).
@@ -624,22 +531,30 @@ def generate_image_prompt(title: str, article_text: str) -> tuple[str, dict, boo
         return _build_sensitive_image_prompt(title, article_text), {}, True
 
     variant = generate_person_variant()
-    person_instruction = build_person_instruction(variant)
+    recent = _recent_images(_load_distribution_state())
+    recent_block = (
+        "Make it clearly different in subject and composition from these recent "
+        "images:\n" + "\n".join(f"- {r}" for r in recent) + "\n\n"
+    ) if recent else ""
 
     instruction = (
         "Return a single JSON field:\n"
-        "\"prompt\": A 2-3 sentence English prompt for a photorealistic AI image "
-        "matching this tech news article. Use bright lighting and an optimistic "
-        "mood. Avoid dark backgrounds. Choose light, modern, realistic environments "
-        "such as daylit offices, meeting rooms, or labs with crisp interfaces. "
-        "Convey the brand identity through color palette, product design, "
-        "materials, or scene context. "
+        "\"prompt\": one or two English sentences (max 60 words) for a "
+        "photorealistic editorial photo for this tech news article. Pick ONE "
+        "concrete idea from the article and show it simply. Do not show people "
+        "looking at a dashboard or screen unless the story is really about "
+        "software or an app.\n"
+        f"{build_scene_instruction(variant)} Mood: optimistic, never dark or gloomy. "
+        "If these ingredients clash with each other or the story, choose the most "
+        "natural combination.\n"
+        f"{build_person_instruction(variant)}\n"
+        "Where it fits, hint at the brand through colour or product design. "
         "Do NOT add any clause about text, lettering or watermarks; text in the "
         "image is acceptable and must not be excluded. "
         "Note: if the article refers to AI or language 'models', "
         "this means LLM/AI models, not fashion or photo models — do not let this "
-        "influence how any people in the image are styled. "
-        f"{person_instruction}\n\n"
+        "influence how any people in the image are styled.\n\n"
+        f"{recent_block}"
         f"Article title: {title}\n"
         f"Article text:\n{article_text[:1000]}\n\n"
         "Respond with only valid JSON, no markdown fences."
@@ -650,11 +565,15 @@ def generate_image_prompt(title: str, article_text: str) -> tuple[str, dict, boo
         # ```json-fences en stuurde dan de ruwe tekst als prompt naar FAL.ai.
         data = _extract_json(raw)
         if isinstance(data, dict) and data.get("prompt"):
-            return _strip_no_text_clause(_enforce_person_in_prompt(data["prompt"], variant)), variant, False
-        raise ValueError("geen 'prompt'-veld")
+            prompt = data["prompt"]
+        else:
+            raise ValueError("geen 'prompt'-veld")
     except Exception:
         logger.warning("Claude returned non-JSON for image prompt, using raw text")
-        return _strip_no_text_clause(_enforce_person_in_prompt(raw, variant)), variant, False
+        prompt = raw
+    prompt = _strip_no_text_clause(_enforce_person_in_prompt(prompt, variant))
+    _remember_image(prompt, variant)
+    return prompt, variant, False
 
 
 # Vaste beeldtaal voor editorials, door de redactie vastgesteld. Alleen het

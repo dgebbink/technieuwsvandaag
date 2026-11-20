@@ -386,7 +386,7 @@ in die meta, zodat een revisie niets uit WordPress hoeft terug te halen.
 | `approval_server.py` | Flask approval server (incl. `/submit` dashboard endpoint) |
 | `adhoc_processor.py` | Verwerkt één URL direct naar WordPress post (dashboard flow) |
 | `approval_tokens.json` | Pending tokens — niet verwijderen |
-| `image_distribution.json` | Persistente teller voor beeld-persoonsvariatie; stuurt de verdeling naar `IMAGE_DISTRIBUTION_TARGETS` in `config.py` |
+| `image_distribution.json` | Persistente teller voor de beeldvariatie (personen, omgeving, shot, licht) plus de laatste 6 beelden onder `recent`; stuurt de verdeling naar `IMAGE_DISTRIBUTION_TARGETS` in `config.py` |
 | `posted_urls.txt` | Één URL per regel, voorkomt dubbele posts |
 | `sources.txt` | Één domein/URL per regel |
 
@@ -490,55 +490,39 @@ implementaties zitten in het pakket `image_providers/` achter één interface
 > wél, zoals "no text or lettering" al liet zien. `generate_fal_image()` heeft de
 > parameter daarom niet meer; voeg hem niet opnieuw toe.
 
-**De persoonsvariant moet letterlijk in de prompt staan.** Claude schrijft de
-nieuwsprompt zelf en liet de gekozen sekse in 25 van de 53 *group*-beelden weg
-("three young colleagues"); flux/dev vult zo'n genderloze groep standaard met
-mannen, dus een gevraagde vrouw werd een man. De group-template sprak zichzelf
-tegen — hij vroeg om "predominantly women" en verbood tegelijk "individual
-demographic traits". Nu eisen de templates de sekse expliciet op, en
-`_enforce_person_in_prompt()` hangt hem er deterministisch achter als hij alsnog
-ontbreekt (met een `WARNING` in de log, zodat wegzakken zichtbaar blijft). Solo
-was altijd al 31/31 goed.
+**Beeldvariatie: kort beschrijven, veel afwisselen (sinds 2026-11-21).** Daarvoor
+schreef de prompt één vast decor voor (licht kantoor, lab of vergaderruimte met
+schermen), een lange vaste styling voor vrouwen (huid, make-up, figuur,
+"seductive") en vaste kledingzinnen (casual/streetwear), en plakte
+`_enforce_person_in_prompt()` die er alsnog achter als Claude ze wegliet. Gevolg:
+prompts van 100–150 woorden en beelden die onderling inwisselbaar waren (drie
+vrouwen rond een eiken tafel die naar een scherm wijzen). Nu:
 
-Een *group* is bovendien altijd één sekse. Alleen de sekse eisen was niet
-genoeg: de prompt noemde dan wel "women", maar Claude zette er "one male
-colleague" of "and a colleague" naast — en van een genderloze "colleague" maakt
-flux/dev standaard een man. `_enforce_person_in_prompt()` hangt er bij een groep
-daarom altijd een expliciete afbakening achter (geen bijfiguren van een andere
-sekse, ook niet op de achtergrond); de sekse-check zelf zou zo'n gemengde groep
-niet zien, want het gevraagde woord stáát er.
+- `generate_person_variant()` kiest via de teller zes dimensies uit
+  `IMAGE_DISTRIBUTION_TARGETS`: `people` (45% één vrouw, 15% vrouwengroep, 15%
+  gemengd, 10% één man, 15% geen mensen), `ethnicity`, `age_bucket` (20–40),
+  `setting` (9 omgevingen, kantoor is er één van), `shot` en `light`.
+- Elke dimensie is één korte zin (`_SETTINGS`, `_SHOTS`, `_LIGHTS`,
+  `build_person_instruction()`); vrouwen zijn "attractive", verder kiest Claude
+  uiterlijk en kleding zelf ("dressed for the setting"). Houd dat kort: elke vaste
+  opsomming wordt bij het beeldmodel weer één vast type.
+- De prompt is maximaal ~60 woorden en kiest één idee uit het artikel; geen
+  mensen-voor-een-dashboard tenzij het over software gaat.
+- **Geheugen:** `_remember_image()` zet een samenvatting van de laatste
+  `IMAGE_RECENT_MEMORY` (6) beelden onder `recent` in `image_distribution.json`;
+  die gaan mee met de opdracht er in onderwerp en compositie van af te wijken.
 
-**Styling van de vrouwelijke variant** is nadrukkelijk aantrekkelijk/erotisch en
-staat **bovenop** de zakelijke beschrijving ("confident", plus expliciet "never
-passive or decorative"), niet in plaats daarvan — de twee sluiten elkaar niet
-uit, en zonder die basis stond de erotische omschrijving tegenover het
-"confident, professional" van de mannelijke variant. Alleen `gender == "a woman"`
-krijgt hem; man houdt de standaard. Er is geen toggle meer: `IMAGE_ATTRACTIVE_WOMEN`
-is verwijderd (2026-08-04), net als de `non-binary`-variant en de
-`_ADULT_REINFORCEMENT`-zin die onder de 21 jaar volwassenheid afdwong. Die zin
-verviel samen met het optrekken van de jongste leeftijdsbucket van 18-22 naar
-**20-22**; verlaag die ondergrens niet zonder de zin terug te zetten, want
-beeldmodellen renderen een opgegeven leeftijd regelmatig duidelijk jonger en de
-styling is expliciet.
+**De sekse moet nog steeds letterlijk in de prompt staan.** Claude liet hem
+eerder in 25 van de 53 groepsbeelden weg ("three young colleagues"), en
+flux/dev vult zo'n genderloze groep met mannen. `_enforce_person_in_prompt()`
+vult hem daarom deterministisch aan (met een `WARNING`), zet bij een
+vrouwengroep altijd "No men appear anywhere in the frame." erachter (anders
+verschijnt er "a colleague" = een man) en controleert bij een gemengde groep dat
+beide genoemd zijn. Styling of kleding plakt hij níét meer bij.
 
-`_ATTRACTIVE_MARKERS` moet meebewegen met die styling-teksten: die lijst is hoe
-`_enforce_person_in_prompt()` ziet dát de styling al in de prompt zit (Claude
-herformuleert hem meestal). Staat er geen enkel woord uit de tekst in, dan hangt
-de clausule er een tweede keer achter.
-
-**De kledingstijl is een eigen dimensie** (`outfit` in
-`IMAGE_DISTRIBUTION_TARGETS`, 80% `casual` en 20% `streetwear`) en
-rouleert dus via dezelfde teller als sekse en leeftijd. Zonder
-instructie kiest het beeldmodel bij élk artikel zakelijke kantoorkleding, en
-worden de beelden onderling inwisselbaar. `build_outfit_clause()` levert de zin,
-`_enforce_person_in_prompt()` hangt hem er alsnog achter als Claude de stijl
-liet vallen (`_OUTFIT_MARKERS` is de check — houd die lijst onderscheidend, want
-overlappende woorden als "sneakers" of "denim" laten de check op de verkéérde
-stijl slagen). De styling-clausule van de vrouwelijke groepsvariant zegt daarom
-sindsdien alleen nog "form-fitting clothing" en niet meer "fashionable outfits":
-twee instructies over kleding in één prompt en het model laat er willekeurig één
-vallen — hetzelfde mechanisme dat de group-template eerder de sekse deed
-weglaten.
+De jongste leeftijdsbucket begint bewust op 20: beeldmodellen renderen een
+opgegeven leeftijd regelmatig jonger, en de vrouwen worden als "attractive"
+beschreven. Verlaag die ondergrens niet.
 
 Twee promptvarianten, bewust gescheiden — en op een fundamenteel andere manier
 opgebouwd:
