@@ -417,6 +417,14 @@ implementaties zitten in het pakket `image_providers/` achter één interface
   > structureel `Web-Gemini: niet ingelogd` in de log, dan is dát de reden en
   > moet je opnieuw inloggen in de Firefox-container. Tot die tijd betaalt de
   > site gewoon via `nanobanana` — stil duurder, niet stuk.
+  > **Maar check eerst of het écht de sessie is** (2026-11-21): de melding kwam
+  > ook terwijl de Firefox gewoon ingelogd was. Drie valkuilen in het
+  > cookie-lenen, alle drie nu opgelost in `gemini_web_session.py`: de
+  > `cookies.sqlite-wal` moet mee (daar staan de vers geroteerde waarden),
+  > nieuwere Firefox bewaart `expiry` in milliseconden (WebDriver wil seconden),
+  > en WebDriver zet cookies alleen voor het domein waar de browser op dat moment
+  > is — Gemini eist sinds november de `OSID` van `gemini.google.com`, dus
+  > `authenticate()` bezoekt elke host uit `_COOKIE_HOSTS` apart.
   > Twee valkuilen bij onderhoud: het beeld in de DOM is een **preview** van
   > 1024px (de volle resolutie zit achter "Download full size image", die een
   > PNG in de downloadmap van de Selenium-container zet), en de pagina draait

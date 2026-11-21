@@ -61,16 +61,23 @@ def fetch_cookies() -> list:
 
     Post: lijst met cookie-dicts; lege lijst als het profiel niet te lezen is.
     """
+    # De -wal moet mee. Firefox schrijft nieuwe cookiewaarden eerst daarin en pas
+    # later in cookies.sqlite; Google ververst __Secure-1PSIDTS geregeld, dus
+    # zonder de WAL lenen we een verouderde sessie en stuurt Google Selenium naar
+    # het inlogscherm terwijl de Firefox zelf gewoon ingelogd is (2026-11-21).
+    # sqlite past een -wal naast het bestand bij het openen vanzelf toe.
     script = (
-        'docker cp "%s:/config/.mozilla/firefox/%s/cookies.sqlite" /tmp/tnv_ck.sqlite '
-        '>/dev/null 2>&1 && python3 -c \''
+        'rm -f /tmp/tnv_ck.sqlite /tmp/tnv_ck.sqlite-wal; '
+        'docker cp "%(c)s:/config/.mozilla/firefox/%(p)s/cookies.sqlite" /tmp/tnv_ck.sqlite '
+        '>/dev/null 2>&1 && { docker cp "%(c)s:/config/.mozilla/firefox/%(p)s/cookies.sqlite-wal" '
+        '/tmp/tnv_ck.sqlite-wal >/dev/null 2>&1; true; } && python3 -c \''
         'import sqlite3,json;'
         'c=sqlite3.connect("/tmp/tnv_ck.sqlite");'
         'r=c.execute("select host,name,value,path,isSecure,isHttpOnly,expiry from moz_cookies '
         'where host like \\"%%google.com\\"").fetchall();'
         'print(json.dumps([{"domain":a,"name":b,"value":v,"path":p,"secure":bool(s),'
-        '"httpOnly":bool(h),"expiry":e} for a,b,v,p,s,h,e in r]))\'; rm -f /tmp/tnv_ck.sqlite'
-    ) % (WEBGEMINI_FIREFOX_CONTAINER, WEBGEMINI_PROFILE)
+        '"httpOnly":bool(h),"expiry":e} for a,b,v,p,s,h,e in r]))\'; rm -f /tmp/tnv_ck.sqlite /tmp/tnv_ck.sqlite-wal /tmp/tnv_ck.sqlite-shm'
+    ) % {"c": WEBGEMINI_FIREFOX_CONTAINER, "p": WEBGEMINI_PROFILE}
     try:
         raw = ssh(script)
         return json.loads(raw.splitlines()[-1]) if raw else []
@@ -101,22 +108,41 @@ def open_session(grid: str = "") -> Optional[str]:
         return None
 
 
+# Hosts waarvan de cookies gezet worden; .google.com eerst (de basissessie).
+_COOKIE_HOSTS = ("google.com", "accounts.google.com", "gemini.google.com")
+
+
 def authenticate(sid: str, grid: str = "") -> bool:
     """Zet de geleende cookies en open de app; True als er een invoerveld staat."""
     cookies = fetch_cookies()
     if not cookies:
         return False
-    # Cookies kunnen alleen op het eigen domein gezet worden, dus eerst een
-    # lichte pagina op google.com openen.
-    req("POST", f"/session/{sid}/url", grid=grid,
-        json={"url": "https://www.google.com/robots.txt"})
-    time.sleep(2)
+    # WebDriver zet een cookie alleen voor het domein waar de browser op dat
+    # moment is. Eerst stond hier alleen www.google.com, waardoor de cookies van
+    # gemini.google.com (OSID) en accounts.google.com stil werden geweigerd
+    # ("invalid cookie domain"). Sinds november 2026 eist Gemini die OSID wel
+    # (redirect met osid=1), dus per host even een lichte pagina openen.
+    by_host: dict = {}
     for c in cookies:
-        payload = {k: c[k] for k in ("name", "value", "path", "secure", "httpOnly")}
-        payload["domain"] = c["domain"]
-        if c.get("expiry"):
-            payload["expiry"] = int(c["expiry"])
-        req("POST", f"/session/{sid}/cookie", grid=grid, json={"cookie": payload})
+        host = c["domain"].lstrip(".")
+        if host in _COOKIE_HOSTS:
+            by_host.setdefault(host, []).append(c)
+    for host in _COOKIE_HOSTS:
+        if not by_host.get(host):
+            continue
+        page = "www.google.com" if host == "google.com" else host
+        req("POST", f"/session/{sid}/url", grid=grid,
+            json={"url": f"https://{page}/robots.txt"})
+        time.sleep(2)
+        for c in by_host[host]:
+            payload = {k: c[k] for k in ("name", "value", "path", "secure", "httpOnly")}
+            payload["domain"] = c["domain"]
+            if c.get("expiry"):
+                # Nieuwere Firefox bewaart expiry in milliseconden, WebDriver wil
+                # seconden.
+                expiry = int(c["expiry"])
+                payload["expiry"] = expiry // 1000 if expiry > 10**11 else expiry
+            req("POST", f"/session/{sid}/cookie", grid=grid, json={"cookie": payload})
 
     req("POST", f"/session/{sid}/url", grid=grid, json={"url": "https://gemini.google.com/app"})
     time.sleep(9)
