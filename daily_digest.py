@@ -392,6 +392,22 @@ def send_digest(dry_run: bool = False) -> None:
         print(f"[DRY RUN] Oude drafts   : {len(old_drafts)}")
         return
 
+    from config import MAIL_REPORTS
+    if not MAIL_REPORTS:
+        import nachtwacht_digest
+        fal = (funds_data or {}).get("fal") if isinstance(funds_data, dict) else None
+        nachtwacht_digest.record(
+            "dagoverzicht",
+            posts=len(today_posts),
+            titels=[(p.get("title") or {}).get("rendered") if isinstance(p.get("title"), dict)
+                    else p.get("title") for p in today_posts],
+            oude_drafts=len(old_drafts),
+            bluesky=nachtwacht_digest.scalars(bluesky_data),
+            instagram=nachtwacht_digest.scalars(instagram_data),
+            fal=nachtwacht_digest.scalars(fal),
+        )
+        return
+
     if SMTP_HOST:
         try:
             msg = MIMEMultipart("alternative")

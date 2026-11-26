@@ -570,6 +570,18 @@ def send_notification(
     else:
         subject = f"[TechNieuwsVandaag] {count} artikel(en) gepubliceerd — {date_str}"
 
+    from config import MAIL_REPORTS
+    if not MAIL_REPORTS and not dry_run:
+        import nachtwacht_digest
+        nachtwacht_digest.record(
+            "run",
+            prefix=subject_prefix or None,
+            count=count,
+            artikelen=nachtwacht_digest.articles_summary(articles_data),
+            waarschuwing=warning_message or None,
+        )
+        return
+
     html_body = build_html_email(articles_data, date_str, warning_message)
 
     if dry_run:

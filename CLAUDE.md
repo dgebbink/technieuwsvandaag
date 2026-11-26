@@ -319,6 +319,13 @@ scraper.py → ai_processor.py → image_generator.py → wordpress_client.py �
 - `image_generator.py` vraagt Claude om een FAL.ai prompt + brand_domain (JSON), genereert afbeelding via FAL.ai, haalt echt logo op via Google favicon service en composit het over de afbeelding (PIL, bottom-right)
 - `wordpress_client.py` maakt categorieën/tags aan, uploadt afbeelding, publiceert de post; produceert `list[dict]` met `{'article': ProcessedArticle, 'post': {'id', 'preview_url', 'link', 'image_url', 'title'}}`
 - `mailer.py` verstuurt HTML-notificatiemail met de afbeelding en twee knoppen per artikel
+- **Sinds 2026-11-26 geen losse mails meer** per run en geen 20:00-dagoverzicht (verzoek Dennis):
+  met `MAIL_REPORTS` uit (standaard; `TNV_MAIL_REPORTS=true` zet ze terug) schrijven
+  `send_notification` en `daily_digest.send_digest` één JSON-regel naar
+  `logs/nachtwacht_digest.log` (`nachtwacht_digest.py`). Nachtwacht vat die samen in het
+  nachtrapport (stap 7b-bis). Daardoor zijn de Decline-/Nieuwe-afbeelding-knoppen niet meer
+  in de mailbox; die acties kunnen via WordPress. Tegoed-waarschuwingen, reimage-mails en de
+  editorial-goedkeuringsmail mailen nog wél.
 
 ### Approval flow
 

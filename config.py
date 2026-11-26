@@ -84,6 +84,11 @@ SMTP_PASSWORD: str = os.environ.get("SMTP_PASSWORD", "")
 SMTP_FROM: str = os.environ.get("SMTP_FROM", "noreply@technieuwsvandaag.nl")
 SMTP_DISPLAY_NAME: str = os.environ.get("SMTP_DISPLAY_NAME", "Redactie TechNieuwsVandaag")
 NOTIFICATION_EMAIL: str = os.environ.get("NOTIFICATION_EMAIL", "info@technieuwsvandaag.nl")
+# Losse mails per run (artikelen) en het 20:00-dagoverzicht staan sinds 2026-11-26 uit
+# (op verzoek van Dennis): ze gaan als regel naar logs/nachtwacht_digest.log en Nachtwacht
+# vat ze samen in het nachtrapport. Tegoed-waarschuwingen en reimage-mails mailen gewoon.
+MAIL_REPORTS: bool = os.environ.get("TNV_MAIL_REPORTS", "false").lower() == "true"
+NACHTWACHT_DIGEST: Path = BASE_DIR / "logs" / "nachtwacht_digest.log"
 
 # Paden
 SOURCES_FILE: Path = BASE_DIR / "sources.txt"
