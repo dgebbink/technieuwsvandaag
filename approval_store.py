@@ -1,6 +1,7 @@
 """
 Persistent token store for article approval/decline.
-Uses a simple JSON file with 4h expiry per token.
+Uses a simple JSON file with 24h expiry per token (since 2026-11-26; was 4h —
+the links now appear in the Nachtwacht night report the next morning).
 """
 
 import json
@@ -9,7 +10,7 @@ import secrets
 from datetime import datetime, timedelta
 
 STORE_FILE = "approval_tokens.json"
-TTL_HOURS  = 4
+TTL_HOURS  = 24
 
 
 def _load() -> dict:
@@ -41,7 +42,7 @@ def create_tokens(
     """Creates decline and new_image tokens for a published article.
     Pre:  post_id is a valid WordPress post ID
     Post: returns (decline_token, new_image_token) strings
-          tokens stored with 4h expiry
+          tokens stored with TTL_HOURS (24h) expiry
           meta dict (e.g. article_text) stored for reimage use
     """
     store          = _load()

@@ -5,6 +5,7 @@ JSON-regel naar logs/nachtwacht_digest.log. Nachtwacht (stap 7 in
 /opt/docker/scripts/nachtwacht-prompt.md) leest de regels van het afgelopen etmaal.
 """
 import json
+import re
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
@@ -31,11 +32,21 @@ def articles_summary(articles_data: list[dict]) -> list[dict]:
     out = []
     for d in articles_data:
         art, post = d.get("article"), d.get("post") or {}
+        knoppen = d.get("buttons_html") or ""
         out.append({
             "titel": getattr(art, "titel", None),
             "link": post.get("link") or post.get("preview_url"),
+            "afbeelding": post.get("image_url"),
+            # Eenmalige links (24 uur geldig, alleen thuis/WireGuard) voor het nachtrapport
+            "nieuwe_afbeelding_url": _href(knoppen, "/new-image/"),
+            "decline_url": _href(knoppen, "/decline/"),
         })
     return out
+
+
+def _href(buttons_html: str, pad: str) -> str | None:
+    m = re.search(r'href="([^"]*' + re.escape(pad) + r'[^"]*)"', buttons_html)
+    return m.group(1) if m else None
 
 
 def scalars(d: dict | None) -> dict:
