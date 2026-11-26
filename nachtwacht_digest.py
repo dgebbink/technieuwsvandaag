@@ -37,7 +37,7 @@ def articles_summary(articles_data: list[dict]) -> list[dict]:
             "titel": getattr(art, "titel", None),
             "link": post.get("link") or post.get("preview_url"),
             "afbeelding": post.get("image_url"),
-            # Eenmalige links (24 uur geldig, alleen thuis/WireGuard) voor het nachtrapport
+            # Eenmalige links (36 uur geldig, alleen thuis/WireGuard) voor het nachtrapport
             "nieuwe_afbeelding_url": _href(knoppen, "/new-image/"),
             "decline_url": _href(knoppen, "/decline/"),
         })
