@@ -514,8 +514,9 @@ prompts van 100–150 woorden en beelden die onderling inwisselbaar waren (drie
 vrouwen rond een eiken tafel die naar een scherm wijzen). Nu:
 
 - `generate_person_variant()` kiest via de teller zes dimensies uit
-  `IMAGE_DISTRIBUTION_TARGETS`: `people` (45% één vrouw, 15% vrouwengroep, 15%
-  gemengd, 10% één man, 15% geen mensen), `ethnicity`, `age_bucket` (20–40),
+  `IMAGE_DISTRIBUTION_TARGETS`: `people` (55% één vrouw, 20% vrouwengroep, 10%
+  gemengd, 5% één man, 10% geen mensen — sinds 2026-11-30 op verzoek 75% vrouwen),
+  `ethnicity`, `age_bucket` (20–29, generatie Z; de prompt zegt "Gen Z woman"),
   `setting` (9 omgevingen, kantoor is er één van), `shot` en `light`.
 - Elke dimensie is één korte zin (`_SETTINGS`, `_SHOTS`, `_LIGHTS`,
   `build_person_instruction()`); vrouwen zijn "attractive", verder kiest Claude

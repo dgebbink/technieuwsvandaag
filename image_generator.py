@@ -293,14 +293,14 @@ def build_person_instruction(variant: dict) -> str:
         ethnicity = "Latino"
     eth = f", {ethnicity}" if variant.get("mention_ethnicity") and ethnicity else ""
     if people == "woman_solo":
-        return (f"People: one attractive woman in her {ages}{eth}, dressed for the "
-                "setting. Call her literally \"a woman\".")
+        return (f"People: one attractive Gen Z woman in her {ages}{eth}, dressed "
+                "for the setting. Call her literally \"a woman\".")
     if people == "man_solo":
         return (f"People: one man in his {ages}{eth}, dressed for the setting. "
                 "Call him literally \"a man\".")
     if people == "women_group":
-        return (f"People: two or three attractive women in their {ages}, of varied "
-                "backgrounds, dressed for the setting. Call them literally "
+        return (f"People: two or three attractive Gen Z women in their {ages}, of "
+                "varied backgrounds, dressed for the setting. Call them literally "
                 "\"women\"; no men in the frame.")
     if people == "mixed_group":
         return (f"People: a small mixed group of two to four women and men in their "

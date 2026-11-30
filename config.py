@@ -126,14 +126,14 @@ IMAGE_DISTRIBUTION_FILE: Path = BASE_DIR / "image_distribution.json"
 # lange vaste styling: alle beelden leken op elkaar. Nu wisselen ook omgeving,
 # camerastandpunt en licht, en houdt de prompt het per onderdeel kort.
 IMAGE_DISTRIBUTION_TARGETS: dict = {
-    # Vooral vrouwen, maar niet steeds hetzelfde beeld: ook gemengd, een man of
-    # alleen het product of de plek.
+    # Overwegend vrouwen (75%, sinds 2026-11-30 op verzoek; was 60%), met nog
+    # wat afwisseling: gemengd, een man of alleen het product of de plek.
     "people": {
-        "woman_solo": 45,
-        "women_group": 15,
-        "mixed_group": 15,
-        "man_solo": 10,
-        "none": 15,
+        "woman_solo": 55,
+        "women_group": 20,
+        "mixed_group": 10,
+        "man_solo": 5,
+        "none": 10,
     },
     "ethnicity": {
         "Black": 1,
@@ -144,11 +144,13 @@ IMAGE_DISTRIBUTION_TARGETS: dict = {
         "mixed-race": 1,
         "Latina": 1,
     },
+    # Generatie Z (sinds 2026-11-30 op verzoek): in 2026 geboren 1997-2006 =
+    # 20-29. De ondergrens van 20 is bewust — beeldmodellen renderen een
+    # opgegeven leeftijd vaak jonger, en de vrouwen zijn "attractive". Niet
+    # verlagen. Opties die hier wegvallen tellen niet mee in _pick_balanced().
     "age_bucket": {
         "20-24": 1,
         "25-29": 1,
-        "30-34": 1,
-        "35-40": 1,
     },
     # Kantoor nog maar ~1 op de 9: dat was het decor van vrijwel elk beeld.
     "setting": {
