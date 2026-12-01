@@ -513,10 +513,10 @@ schermen), een lange vaste styling voor vrouwen (huid, make-up, figuur,
 prompts van 100–150 woorden en beelden die onderling inwisselbaar waren (drie
 vrouwen rond een eiken tafel die naar een scherm wijzen). Nu:
 
-- `generate_person_variant()` kiest via de teller zes dimensies uit
+- `generate_person_variant()` kiest via de teller vijf dimensies uit
   `IMAGE_DISTRIBUTION_TARGETS`: `people` (55% één vrouw, 20% vrouwengroep, 10%
   gemengd, 5% één man, 10% geen mensen — sinds 2026-11-30 op verzoek 75% vrouwen),
-  `ethnicity`, `age_bucket` (20–29, generatie Z; de prompt zegt "Gen Z woman"),
+  `ethnicity` (leeftijd is geen dimensie meer: de prompt zegt "adult Gen Z"),
   `setting` (9 omgevingen, kantoor is er één van), `shot` en `light`.
 - Elke dimensie is één korte zin (`_SETTINGS`, `_SHOTS`, `_LIGHTS`,
   `build_person_instruction()`); vrouwen zijn "attractive", verder kiest Claude
@@ -536,9 +536,9 @@ vrouwengroep altijd "No men appear anywhere in the frame." erachter (anders
 verschijnt er "a colleague" = een man) en controleert bij een gemengde groep dat
 beide genoemd zijn. Styling of kleding plakt hij níét meer bij.
 
-De jongste leeftijdsbucket begint bewust op 20: beeldmodellen renderen een
-opgegeven leeftijd regelmatig jonger, en de vrouwen worden als "attractive"
-beschreven. Verlaag die ondergrens niet.
+**"adult" moet naast "Gen Z" blijven staan.** Generatie Z begint bij tieners,
+beeldmodellen renderen leeftijd regelmatig jonger, en de vrouwen worden als
+"attractive" beschreven. Haal "adult" er niet uit.
 
 Twee promptvarianten, bewust gescheiden — en op een fundamenteel andere manier
 opgebouwd:

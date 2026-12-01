@@ -166,9 +166,6 @@ def generate_person_variant() -> dict:
 
     people = _pick_balanced("people", targets["people"], state)
     ethnicity = _pick_balanced("ethnicity", targets["ethnicity"], state)
-    age_bucket = _pick_balanced("age_bucket", targets["age_bucket"], state)
-    low, high = (int(part) for part in age_bucket.split("-"))
-    age = random.randint(low, high)
     setting = _pick_balanced("setting", targets["setting"], state)
     shot = _pick_balanced("shot", targets["shot"], state)
     light = _pick_balanced("light", targets["light"], state)
@@ -181,7 +178,6 @@ def generate_person_variant() -> dict:
         "gender": gender,
         "scene_population": scene_population,
         "ethnicity": ethnicity,
-        "age": age,
         # Losse toggle, niet in de teller: noem de afkomst alleen bij een solo-persoon.
         "mention_ethnicity": random.random() < IMAGE_MENTION_ETHNICITY_PROBABILITY,
         "setting": setting,
@@ -259,23 +255,11 @@ def describe_variant(variant: dict) -> str:
     if people != "none":
         if variant.get("scene_population") == "solo" and variant.get("mention_ethnicity"):
             parts.append(variant.get("ethnicity", ""))
-        if variant.get("age"):
-            parts.append(f"~{variant['age']} jr")
     for key, labels in (("setting", _SETTING_LABELS), ("shot", _SHOT_LABELS),
                         ("light", _LIGHT_LABELS)):
         if variant.get(key):
             parts.append(labels.get(variant[key], variant[key]))
     return " · ".join(p for p in parts if p)
-
-
-def _age_words(age: int) -> str:
-    """Leesbare leeftijdsaanduiding ('mid-twenties')."""
-    decade = {1: "teens", 2: "twenties", 3: "thirties", 4: "forties"}.get(age // 10, "twenties")
-    if age % 10 <= 3:
-        return f"early {decade}"
-    if age % 10 <= 6:
-        return f"mid-{decade}"
-    return f"late {decade}"
 
 
 def build_person_instruction(variant: dict) -> str:
@@ -287,24 +271,23 @@ def build_person_instruction(variant: dict) -> str:
     (zie _enforce_person_in_prompt()).
     """
     people = variant.get("people", "none")
-    ages = _age_words(variant.get("age", 27))
     ethnicity = variant.get("ethnicity", "")
     if people == "man_solo" and ethnicity == "Latina":
         ethnicity = "Latino"
     eth = f", {ethnicity}" if variant.get("mention_ethnicity") and ethnicity else ""
     if people == "woman_solo":
-        return (f"People: one attractive Gen Z woman in her {ages}{eth}, dressed "
-                "for the setting. Call her literally \"a woman\".")
+        return (f"People: one attractive adult Gen Z woman{eth}, dressed for the "
+                "setting. Call her literally \"a woman\".")
     if people == "man_solo":
-        return (f"People: one man in his {ages}{eth}, dressed for the setting. "
+        return (f"People: one adult Gen Z man{eth}, dressed for the setting. "
                 "Call him literally \"a man\".")
     if people == "women_group":
-        return (f"People: two or three attractive Gen Z women in their {ages}, of "
+        return ("People: two or three attractive adult Gen Z women, of "
                 "varied backgrounds, dressed for the setting. Call them literally "
                 "\"women\"; no men in the frame.")
     if people == "mixed_group":
-        return (f"People: a small mixed group of two to four women and men in their "
-                f"{ages}, of varied backgrounds, dressed for the setting. Name both "
+        return ("People: a small mixed group of two to four adult Gen Z women and "
+                "men, of varied backgrounds, dressed for the setting. Name both "
                 "the women and the men explicitly.")
     return ("People: none. Show the product, device, object or place itself, "
             "without any people.")
@@ -355,22 +338,21 @@ def _enforce_person_in_prompt(prompt: str, variant: dict) -> str:
     if not variant:
         return prompt
     people = variant.get("people")
-    age = variant.get("age")
     has_women = re.search(_WOMEN_RE, prompt, re.IGNORECASE)
     has_men = re.search(_MEN_RE, prompt, re.IGNORECASE)
     addition = ""
 
     if people == "woman_solo" and not has_women:
-        addition = f" The person in the scene is an attractive woman around {age}."
+        addition = " The person in the scene is an attractive adult Gen Z woman."
     elif people == "man_solo" and not has_men:
-        addition = f" The person in the scene is a man around {age}."
+        addition = " The person in the scene is an adult Gen Z man."
     elif people == "women_group":
         if not has_women:
-            addition = f" All the people in the scene are women around {age}."
+            addition = " All the people in the scene are adult Gen Z women."
         # Altijd afbakenen: anders zet het model er "a colleague" (= een man) bij.
         addition += " No men appear anywhere in the frame."
     elif people == "mixed_group" and not (has_women and has_men):
-        addition = f" The group includes both women and men around {age}."
+        addition = " The group includes both adult Gen Z women and men."
     elif people == "none" and (has_women or has_men):
         logger.warning("Variant zonder mensen, maar de prompt noemt toch iemand")
 

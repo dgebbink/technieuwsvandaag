@@ -144,14 +144,6 @@ IMAGE_DISTRIBUTION_TARGETS: dict = {
         "mixed-race": 1,
         "Latina": 1,
     },
-    # Generatie Z (sinds 2026-11-30 op verzoek): in 2026 geboren 1997-2006 =
-    # 20-29. De ondergrens van 20 is bewust — beeldmodellen renderen een
-    # opgegeven leeftijd vaak jonger, en de vrouwen zijn "attractive". Niet
-    # verlagen. Opties die hier wegvallen tellen niet mee in _pick_balanced().
-    "age_bucket": {
-        "20-24": 1,
-        "25-29": 1,
-    },
     # Kantoor nog maar ~1 op de 9: dat was het decor van vrijwel elk beeld.
     "setting": {
         "home": 1, "street": 1, "transit": 1, "cafe": 1, "outdoors": 1,
