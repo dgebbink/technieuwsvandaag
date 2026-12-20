@@ -423,14 +423,17 @@ implementaties zitten in het pakket `image_providers/` achter één interface
   willekeurig uit `IMAGE_PROVIDER` plus de betaalde schakels die nog meer dan
   `IMAGE_PAID_RESERVE` ($0.25) budget hebben — FAL via het live tegoed, Gemini via
   `GEMINI_PREPAID_CREDIT` min het eigen grootboek. Is een budget op, dan valt die
-  provider uit de loting en blijft hij alleen terugval. Mislukt de geloote
+  provider uit de loting én uit de terugval (`_budget_exhausted()`): dan liever
+  een artikel zonder beeld dan over het budget heen. Een *onbekend* budget
+  (FAL-API onbereikbaar) blokkeert de terugval niet. Mislukt de geloote
   provider, dan volgt de gewone keten. De runlog meldt `Beeldprovider geloot: …`.
   > **De sessie kan niet automatisch herstellen.** Google weigert een
   > geautomatiseerde login, dus de provider leent de cookies uit het
   > Firefox-profiel (`WEBGEMINI_PROFILE`) waar met de hand is ingelogd. Staat er
   > structureel `Web-Gemini: niet ingelogd` in de log, dan is dát de reden en
   > moet je opnieuw inloggen in de Firefox-container. Tot die tijd betaalt de
-  > site gewoon via `nanobanana` — stil duurder, niet stuk.
+  > site via `nanobanana`/`fal` — stil duurder — tot hun budget op is; daarna
+  > krijgen artikelen géén beeld.
   > **Maar check eerst of het écht de sessie is** (2026-11-21): de melding kwam
   > ook terwijl de Firefox gewoon ingelogd was. Drie valkuilen in het
   > cookie-lenen, alle drie nu opgelost in `gemini_web_session.py`: de

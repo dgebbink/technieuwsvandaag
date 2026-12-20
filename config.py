@@ -180,7 +180,8 @@ IMAGE_FALLBACK_PROVIDER: str = os.environ.get("IMAGE_FALLBACK_PROVIDER", "nanoba
 # wordt de eerste provider willekeurig gekozen uit IMAGE_PROVIDER plus de betaalde
 # schakels uit IMAGE_FALLBACK_PROVIDER die nog budget hebben. Is het budget van een
 # betaalde provider op (minder dan IMAGE_PAID_RESERVE over), dan doet hij niet meer
-# mee aan de loting; als terugval blijft hij wel beschikbaar. Budget = FAL-tegoed
+# mee aan de loting én valt hij ook als terugval af (liever geen beeld dan
+# over het budget heen). Budget = FAL-tegoed
 # resp. GEMINI_PREPAID_CREDIT / GEMINI_MONTHLY_BUDGET (geen budget = niet loten).
 IMAGE_RANDOM_PAID: bool = os.environ.get("IMAGE_RANDOM_PAID", "true").lower() == "true"
 IMAGE_PAID_RESERVE: float = float(os.environ.get("IMAGE_PAID_RESERVE", "0.25"))

@@ -749,7 +749,7 @@ def generate_provider_image(
     # Keten: de gewone volgorde (IMAGE_PROVIDER + IMAGE_FALLBACK_PROVIDER),
     # zonder de provider die net al geprobeerd is.
     chain = tuple(p for p in (get_image_provider(),) + get_fallback_providers(get_image_provider().name)
-                  if p.name != provider.name)
+                  if p.name != provider.name and not _budget_exhausted(p.name))
     if not chain:
         logger.error("Beeld mislukt bij %s en er is geen terugval ingesteld", provider.name)
         return None
@@ -792,6 +792,22 @@ def _paid_budget_left(name: str) -> Optional[float]:
     except Exception as exc:
         logger.warning("Budget van %s niet te bepalen: %s", name, exc)
     return None
+
+
+def _budget_exhausted(name: str) -> bool:
+    """True als een betaalde provider aantoonbaar door zijn budget heen is.
+
+    Dan valt hij ook als terugval af (2026-12-20, op verzoek): liever een artikel
+    zonder beeld dan over het budget heen. Een onbekend budget (FAL-API onbereikbaar,
+    geen Gemini-tegoed ingesteld) blokkeert níét — dat is geen "op".
+    """
+    if name == "webgemini":
+        return False
+    left = _paid_budget_left(name)
+    if left is not None and left < IMAGE_PAID_RESERVE:
+        logger.warning("Terugval op %s dicht: budget op (nog %.2f over)", name, left)
+        return True
+    return False
 
 
 def _pick_primary_provider():
