@@ -26,8 +26,9 @@ doorschuift naar de volgende provider. Er wordt daarom nergens een fout
 opgegooid — falen is hier een normale, verwachte uitkomst.
 
 Let op: het beeld in de DOM is een **verkleinde preview** (1024x572). De volle
-resolutie zit achter de knop "Download full size image", die een PNG in de
-downloadmap van de Selenium-container zet. Die halen we eruit en schrijven we
+resolutie zit achter "Download" in het ⋯-menu op het beeld (tot dec. 2026 een
+losse knop "Download full size image"), die een PNG in de downloadmap van de
+Selenium-container zet. Die halen we eruit en schrijven we
 als JPEG weg.
 """
 import logging
@@ -90,19 +91,39 @@ class WebGeminiImageProvider(ImageProvider):
         """Klik 'Download full size image' en haal het bestand uit de container.
 
         Het beeld in de DOM is maar 1024px breed; de knop levert de volle
-        1376x768 als PNG. Die wordt hier als JPEG naar dest_path geschreven.
+        resolutie (~1344x756) als PNG. Die wordt hier als JPEG naar dest_path geschreven.
         """
         container = WEBGEMINI_SELENIUM_CONTAINER
         sess.ssh(f"docker exec {container} sh -c 'rm -f {sess.DOWNLOAD_DIR}/*' 2>/dev/null; true")
 
+        # Sinds ~december 2026 staat Download niet meer als losse knop bij het
+        # beeld maar in het ⋯-menu ("More options") rechtsboven op het beeld.
+        # Let op: er zijn meer knoppen met aria-label "More options" (zijbalk,
+        # gesprekken), dus zoek die vanaf de "Edit image"-knop van het beeld.
+        # De oude losse knop blijft als eerste poging voor het geval hij terugkeert.
         clicked = sess.js(sid, """
           for (const b of document.querySelectorAll('button, a')) {
             const a = ((b.getAttribute('aria-label')||'') + ' ' + (b.textContent||''));
-            if (/download full size/i.test(a)) { b.click(); return true; }
+            if (/download full size/i.test(a)) { b.click(); return 'button'; }
           }
-          return false;""")
+          const edits = document.querySelectorAll('button[aria-label="Edit image"]');
+          let c = edits[edits.length - 1], more = null;
+          while (c && !more) {
+            c = c.parentElement;
+            more = c && c.querySelector('button[aria-label="More options"]');
+          }
+          if (!more) return null;
+          more.click();
+          return 'menu';""")
+        if clicked == "menu":
+            time.sleep(1.5)
+            clicked = sess.js(sid, """
+              for (const m of document.querySelectorAll('.cdk-overlay-container [role=menuitem]')) {
+                if (/^\\s*download\\s*$/i.test(m.textContent || '')) { m.click(); return 'menu'; }
+              }
+              return null;""")
         if not clicked:
-            logger.warning("Web-Gemini: knop 'Download full size image' niet gevonden")
+            logger.warning("Web-Gemini: Download-knop niet gevonden (los noch in het ⋯-menu van het beeld)")
             return None
 
         # Wachten tot het bestand er staat én niet meer groeit (.part = bezig).

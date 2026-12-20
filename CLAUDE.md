@@ -414,7 +414,7 @@ implementaties zitten in het pakket `image_providers/` achter één interface
 - **De keten is `webgemini` → `nanobanana` → `fal`** (`IMAGE_PROVIDER` +
   komma-gescheiden `IMAGE_FALLBACK_PROVIDER`), van gratis naar duur.
   `webgemini` genereert via gemini.google.com in de Selenium-Firefox op
-  meterkast en levert 1376×768 — dezelfde resolutie als de betaalde API op 1K.
+  meterkast en levert ~1344×756 — vrijwel dezelfde resolutie als de betaalde API op 1K.
   Drie dingen die hem laten falen, en alle drie zijn normaal: het gratis
   dagquotum (~3 beelden), een verlopen Google-sessie, of een gewijzigde DOM.
   Elk daarvan geeft `None` en schuift de keten door.
@@ -433,7 +433,9 @@ implementaties zitten in het pakket `image_providers/` achter één interface
   > is — Gemini eist sinds november de `OSID` van `gemini.google.com`, dus
   > `authenticate()` bezoekt elke host uit `_COOKIE_HOSTS` apart.
   > Twee valkuilen bij onderhoud: het beeld in de DOM is een **preview** van
-  > 1024px (de volle resolutie zit achter "Download full size image", die een
+  > 1024px (de volle resolutie zit achter "Download" in het ⋯-menu óp het beeld —
+  > tot dec. 2026 een losse knop "Download full size image"; let op, er zijn meer
+  > knoppen met aria-label "More options", vandaar het zoeken vanaf "Edit image" — die een
   > PNG in de downloadmap van de Selenium-container zet), en de pagina draait
   > **Trusted Types**, dus de prompt moet met native WebDriver-typen ingevoerd
   > worden — `innerHTML` wordt door de CSP geblokkeerd.
