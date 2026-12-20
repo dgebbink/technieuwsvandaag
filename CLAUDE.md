@@ -418,6 +418,13 @@ implementaties zitten in het pakket `image_providers/` achter één interface
   Drie dingen die hem laten falen, en alle drie zijn normaal: het gratis
   dagquotum (~3 beelden), een verlopen Google-sessie, of een gewijzigde DOM.
   Elk daarvan geeft `None` en schuift de keten door.
+  **De eerste poging wordt geloot** (sinds 2026-12-20, op verzoek;
+  `IMAGE_RANDOM_PAID`, standaard aan): `_pick_primary_provider()` kiest
+  willekeurig uit `IMAGE_PROVIDER` plus de betaalde schakels die nog meer dan
+  `IMAGE_PAID_RESERVE` ($0.25) budget hebben — FAL via het live tegoed, Gemini via
+  `GEMINI_PREPAID_CREDIT` min het eigen grootboek. Is een budget op, dan valt die
+  provider uit de loting en blijft hij alleen terugval. Mislukt de geloote
+  provider, dan volgt de gewone keten. De runlog meldt `Beeldprovider geloot: …`.
   > **De sessie kan niet automatisch herstellen.** Google weigert een
   > geautomatiseerde login, dus de provider leent de cookies uit het
   > Firefox-profiel (`WEBGEMINI_PROFILE`) waar met de hand is ingelogd. Staat er

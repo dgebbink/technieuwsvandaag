@@ -29,6 +29,9 @@ from config import (
     IMAGE_DISTRIBUTION_TARGETS,
     IMAGE_MENTION_ETHNICITY_PROBABILITY,
     IMAGE_RECENT_MEMORY,
+    IMAGE_FALLBACK_PROVIDER,
+    IMAGE_PAID_RESERVE,
+    IMAGE_RANDOM_PAID,
 )
 from ai_processor import _call_claude, _extract_json
 from image_providers import ImageProviderError, get_fallback_providers, get_image_provider
@@ -736,14 +739,17 @@ def generate_provider_image(
           ontbreekt — dat is een configuratiefout die zichtbaar moet zijn, geen
           beeld dat toevallig niet lukte.
     """
-    provider = get_image_provider()
+    provider = _pick_primary_provider()
     result = _generate_with(provider, prompt, dest_path)
     if result:
         if used_out is not None:
             used_out["provider"] = provider.name
         return result
 
-    chain = get_fallback_providers(provider.name)
+    # Keten: de gewone volgorde (IMAGE_PROVIDER + IMAGE_FALLBACK_PROVIDER),
+    # zonder de provider die net al geprobeerd is.
+    chain = tuple(p for p in (get_image_provider(),) + get_fallback_providers(get_image_provider().name)
+                  if p.name != provider.name)
     if not chain:
         logger.error("Beeld mislukt bij %s en er is geen terugval ingesteld", provider.name)
         return None
@@ -758,11 +764,64 @@ def generate_provider_image(
             return result
         provider = fallback  # volgende melding noemt de juiste voorganger
 
-    logger.error(
-        "Geen enkele provider leverde een beeld (%s)",
-        " → ".join([get_image_provider().name] + [p.name for p in chain]),
-    )
+    logger.error("Geen enkele provider leverde een beeld (%s)",
+                 " → ".join(p.name for p in chain))
     return None
+
+
+def _paid_budget_left(name: str) -> Optional[float]:
+    """Resterend budget (USD of de tegoedmunt) van een betaalde provider.
+
+    Post: bedrag, of None als er geen budget bekend is (dan niet loten).
+    """
+    import budget_monitor as bm  # noqa: PLC0415 — alleen nodig bij loting
+    try:
+        if name == "fal":
+            bal = bm.get_fal_balance()
+            return bal["available"] if bal.get("success") else None
+        if name == "nanobanana":
+            from config import (GEMINI_CREDIT_CURRENCY, GEMINI_MONTHLY_BUDGET,  # noqa: PLC0415
+                                GEMINI_PREPAID_CREDIT, GEMINI_USD_TO_EUR)
+            if GEMINI_PREPAID_CREDIT:
+                rate = GEMINI_USD_TO_EUR if GEMINI_CREDIT_CURRENCY == "EUR" else 1.0
+                return GEMINI_PREPAID_CREDIT - bm.get_gemini_lifetime()["cost"] * rate
+            if GEMINI_MONTHLY_BUDGET:
+                from datetime import datetime  # noqa: PLC0415
+                start = datetime.now(bm.CET).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+                return GEMINI_MONTHLY_BUDGET - (bm.get_gemini_cost(start).get("cost") or 0)
+    except Exception as exc:
+        logger.warning("Budget van %s niet te bepalen: %s", name, exc)
+    return None
+
+
+def _pick_primary_provider():
+    """Kies de provider voor de eerste poging.
+
+    Zonder IMAGE_RANDOM_PAID: gewoon IMAGE_PROVIDER. Mét: willekeurig uit
+    IMAGE_PROVIDER plus elke betaalde schakel uit IMAGE_FALLBACK_PROVIDER die nog
+    meer dan IMAGE_PAID_RESERVE budget heeft. Een configuratiefout van
+    IMAGE_PROVIDER blijft luid (get_image_provider() raist vóór de loting).
+    """
+    default = get_image_provider()
+    if not IMAGE_RANDOM_PAID:
+        return default
+    candidates = [default]
+    for raw in IMAGE_FALLBACK_PROVIDER.split(","):
+        name = raw.strip().lower()
+        if not name or name == default.name or name == "webgemini":
+            continue
+        left = _paid_budget_left(name)
+        if left is None or left < IMAGE_PAID_RESERVE:
+            logger.info("Loting: %s doet niet mee (budget over: %s)", name, left)
+            continue
+        try:
+            candidates.append(get_image_provider(name))
+        except ImageProviderError as exc:
+            logger.warning("Loting: %s overgeslagen: %s", name, exc)
+    choice = random.choice(candidates)
+    logger.info("Beeldprovider geloot: %s (uit %s)", choice.name,
+                ", ".join(c.name for c in candidates))
+    return choice
 
 
 def _generate_with(provider, prompt: str, dest_path: str) -> Optional[str]:
