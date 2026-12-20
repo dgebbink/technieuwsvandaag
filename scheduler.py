@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
 Daily scheduler for TechNieuwsVandaag.
-Draait elke nacht om 00:00 en zet de crontab van die dag. Op een publicatiedag
-(config.PUBLISH_WEEKDAYS, standaard ma + do) komt er één willekeurig moment in
-het ochtendvenster waarop ARTICLES_PER_PUBLISH_DAY nieuwsruns direct na elkaar
-draaien; op andere dagen geen enkele contentregel. Tot 2026-09-01 waren het 5
-runs per dag tussen 07:00 en 19:00.
+Draait elke nacht om 00:00 en zet de crontab van die dag. Sinds 2026-12-20 elke
+dag hetzelfde: om CONCEPT_TIME maakt `main.py --concept` één artikel als
+WordPress-concept, en om PUBLISH_TIME zet `publish_pending.py` het concept van
+gisteravond live (tenzij afgewezen). Daarvoor: ma + do 2 artikelen direct live
+(2026-11-17), daarvoor gepauzeerd (2026-09-01), daarvoor 5 runs per dag.
 """
 
 import os
@@ -16,15 +16,13 @@ from datetime import datetime, date
 # config pint TZ op Europe/Amsterdam (zie daar) — importeer het vóór er ook maar
 # één datum of tijd wordt berekend.
 from config import (
-    ARTICLES_PER_PUBLISH_DAY,
+    CONCEPT_TIME,
     ENABLE_EDITORIAL,
     ENABLE_REEL,
     PAUSED,
-    PUBLISH_WINDOW,
+    PUBLISH_TIME,
     REEL_CYCLE_DAYS,
-    is_publish_day,
     is_reel_day,
-    next_publish_day,
     next_reel_day,
 )
 
@@ -85,8 +83,7 @@ def build_crontab(
     Post: returns crontab string with all recurring and
           daily-random jobs included
     """
-    if publish_day is None:
-        publish_day = is_publish_day()
+    publish_day = True  # sinds 2026-12-20 elke dag; parameter blijft voor aanroepers
     lines = [
         "# Edit this file to introduce tasks to be run by cron.",
         "PATH=/usr/bin:/bin:/usr/local/bin:/home/dgebbink/.local/bin",
@@ -115,18 +112,19 @@ def build_crontab(
             "# en draai scheduler.py om ze terug te zetten.",
             "# ---------------------------------------------------------------",
         ]
-    elif not publish_day:
-        lines += [f"# Geen publicatiedag — eerstvolgende: {next_publish_day().isoformat()}"]
     else:
-        # Eén moment, de runs na elkaar (`;`, niet `&&`: mislukt de eerste,
-        # dan krijgt de tweede nog een kans). Elk een eigen log, zoals vroeger.
-        lines += [f"# Publicatiedag: {ARTICLES_PER_PUBLISH_DAY} nieuwsruns na elkaar:"]
-        for h, m in cet_times:
-            runs = "; ".join(
-                f"{PYTHON} main.py >> {project_path}/logs/cron_run_{i}.log 2>&1"
-                for i in range(1, ARTICLES_PER_PUBLISH_DAY + 1)
-            )
-            lines.append(f"{m} {h} * * * cd {project_path} && {runs}  # {h:02d}:{m:02d}")
+        # Avond: één artikel als concept (Nachtwacht toont het 's nachts met
+        # preview + Decline). Ochtend: het concept van gisteravond live.
+        ch, cm = CONCEPT_TIME
+        ph, pm = PUBLISH_TIME
+        lines += [
+            f"# Concept van gisteravond live om {ph:02d}:{pm:02d} (tenzij afgewezen)",
+            f"{pm} {ph} * * * cd {project_path} && {PYTHON} publish_pending.py "
+            f">> {project_path}/logs/cron_publish_pending.log 2>&1",
+            f"# Nieuw concept om {ch:02d}:{cm:02d} (live morgen om {ph:02d}:{pm:02d})",
+            f"{cm} {ch} * * * cd {project_path} && {PYTHON} main.py --concept "
+            f">> {project_path}/logs/cron_run_1.log 2>&1",
+        ]
 
     # Log cleanup altijd om 00:00 cron-klok (vóór scheduler-regeneratie)
     lines += [
@@ -274,34 +272,26 @@ def build_crontab(
 def main() -> None:
     """Generates and installs today's random schedule.
     Pre:  script is in project root; logs/ dir exists
-    Post: crontab updated for today (publicatiedag: één moment met
-          ARTICLES_PER_PUBLISH_DAY runs; anders geen contentregels)
+    Post: crontab updated for today (concept-avondrun + publicatie de ochtend
+          erna; bij TNV_PAUSED geen contentregels)
           schedule written to logs/daily_schedule.log
     """
     project_path = os.path.dirname(os.path.abspath(__file__))
     os.makedirs(f"{project_path}/logs", exist_ok=True)
 
-    publish_day = is_publish_day()
     if PAUSED:
-        cet_times = []
+        stand = "GEPAUZEERD"
         print(f"TNV_PAUSED=true — geen contentregels in de crontab ({date.today().isoformat()})")
-    elif not publish_day:
-        cet_times = []
-        print(f"Geen publicatiedag ({date.today().isoformat()}) — eerstvolgende: "
-              f"{next_publish_day().isoformat()}")
     else:
-        start, end = PUBLISH_WINDOW
-        cet_times = generate_random_times(n=1, start_hour=start, end_hour=end)
-    cet_str = [f"{h:02d}:{m:02d}" for h, m in cet_times]
-    if not PAUSED and publish_day:
-        print(f"Vandaag ({date.today().isoformat()}) {ARTICLES_PER_PUBLISH_DAY} artikelen om (CET): {cet_str}")
+        stand = (f"concept {CONCEPT_TIME[0]:02d}:{CONCEPT_TIME[1]:02d}, "
+                 f"live {PUBLISH_TIME[0]:02d}:{PUBLISH_TIME[1]:02d}")
+        print(f"Vandaag ({date.today().isoformat()}): {stand}")
     print(f"Lokale klok van dit proces: {datetime.now().astimezone():%Y-%m-%d %H:%M %Z}")
 
     with open(f"{project_path}/logs/daily_schedule.log", "a") as f:
-        stand = "GEPAUZEERD" if PAUSED else (cet_str if publish_day else "geen publicatiedag")
         f.write(f"{date.today().isoformat()} {stand}\n")
 
-    crontab = build_crontab(project_path, cet_times, publish_day)
+    crontab = build_crontab(project_path, [])
 
     proc = subprocess.run(
         ["crontab", "-"],

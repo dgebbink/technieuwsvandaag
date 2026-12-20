@@ -208,6 +208,7 @@ class WordPressClient:
         self,
         article: ProcessedArticle,
         dry_run: bool = False,
+        status: str = "publish",
     ) -> Optional[dict]:
         """Publish article to WordPress; return {id, preview_url, link, title, image_url} or None."""
         # pre: article.original.url and pub_date are valid
@@ -271,7 +272,7 @@ class WordPressClient:
             post_data: dict = {
                 "title": article.titel,
                 "content": content_html,
-                "status": "publish",
+                "status": status,
                 "date_gmt": pub_date_gmt,
                 "categories": categories,
                 "tags": tag_ids,
@@ -327,7 +328,9 @@ class WordPressClient:
             preview_url = f"{WP_URL.rstrip('/')}/?p={post_id}&preview=true"
             post_link: str = post.get("link", preview_url)
 
-            logger.info("Artikel gepubliceerd: '%s' (ID %d)", article.titel, post_id)
+            logger.info("Artikel %s: '%s' (ID %d)",
+                        "gepubliceerd" if status == "publish" else f"aangemaakt als {status}",
+                        article.titel, post_id)
             return {
                 "id": post_id,
                 "preview_url": preview_url,
@@ -348,6 +351,7 @@ class WordPressClient:
 def publish_articles(
     processed_articles: list[ProcessedArticle],
     dry_run: bool = False,
+    status: str = "publish",
 ) -> list[dict]:
     """Create WordPress posts for all articles; return list of {article, post} dicts."""
     # pre: processed_articles is non-empty
@@ -356,7 +360,7 @@ def publish_articles(
     results: list[dict] = []
 
     for article in processed_articles:
-        post = client.create_draft(article, dry_run=dry_run)
+        post = client.create_draft(article, dry_run=dry_run, status=status)
         if post:
             results.append({"article": article, "post": post})
         else:
@@ -609,6 +613,23 @@ def fetch_posts_for_reel(days: int = 7) -> list[dict]:
 # ---------------------------------------------------------------------------
 # Publiceren / verwijderen van individuele posts
 # ---------------------------------------------------------------------------
+
+def get_post_status(post_id: int) -> Optional[str]:
+    """Status van een post ('draft', 'publish', 'trash', …), of None als hij weg is.
+
+    Raises bij een andere fout dan 404/410 (WP onbereikbaar): dat is geen afwijzing.
+    """
+    client = WordPressClient()
+    resp = client.session.get(
+        f"{client.base_url}/posts/{post_id}",
+        params={"context": "edit", "_fields": "id,status"},
+        timeout=30,
+    )
+    if resp.status_code in (404, 410):
+        return None
+    resp.raise_for_status()
+    return resp.json().get("status")
+
 
 def publish_post(post_id: int) -> dict:
     """Publishes a WordPress draft post.

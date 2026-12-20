@@ -21,3 +21,6 @@ instagram_stats.json
 gemini_usage.json
 google.txt
 unlabeled/
+pending_publish.json
+pending_publish.tmp
+pending_images/

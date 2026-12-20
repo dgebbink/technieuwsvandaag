@@ -33,9 +33,17 @@ def articles_summary(articles_data: list[dict]) -> list[dict]:
     for d in articles_data:
         art, post = d.get("article"), d.get("post") or {}
         knoppen = d.get("buttons_html") or ""
+        concept = bool(d.get("concept"))
         out.append({
             "titel": getattr(art, "titel", None),
-            "link": post.get("link") or post.get("preview_url"),
+            "post_id": post.get("id"),
+            # Een concept heeft nog geen publieke URL: dan de WP-preview (vereist login).
+            "link": (post.get("preview_url") if concept else None)
+                    or post.get("link") or post.get("preview_url"),
+            # Concept: gaat om `publiceert` (Amsterdam-tijd) de volgende ochtend live,
+            # tenzij afgewezen via decline_url of in WordPress.
+            "concept": concept,
+            "publiceert": d.get("publiceert"),
             "afbeelding": post.get("image_url"),
             # Eenmalige links (36 uur geldig, alleen thuis/WireGuard) voor het nachtrapport
             "nieuwe_afbeelding_url": _href(knoppen, "/new-image/"),

@@ -57,6 +57,7 @@ from config import (  # noqa: E402
     ENABLE_INSTAGRAM_POSTING,
     ENABLE_SOCIAL_POSTING,
     IMAGE_STRATEGY,
+    PUBLISH_TIME,
 )
 from mailer import build_action_buttons, send_balance_warning, send_fal_balance_warning, send_notification  # noqa: E402
 from scraper import download_image, fetch_article_text, save_posted_url, scrape_all_sources  # noqa: E402
@@ -89,6 +90,12 @@ def _parse_args() -> argparse.Namespace:
         type=int,
         default=1,
         help="Aantal dagen terug om artikelen te zoeken (standaard 1 = 24 uur)",
+    )
+    parser.add_argument(
+        "--concept",
+        action="store_true",
+        help="Maak het artikel als WordPress-concept; publish_pending.py zet het de "
+             "volgende ochtend live (tenzij afgewezen). Bluesky/Instagram pas dan.",
     )
     parser.add_argument(
         "--test-bluesky",
@@ -303,7 +310,8 @@ def main() -> int:
     # Stap 4: WordPress artikelen publiceren
     # ------------------------------------------------------------------
     logger.info("── Stap 4: WordPress artikelen publiceren ──")
-    results = publish_articles(processed_articles, dry_run=args.dry_run)
+    results = publish_articles(processed_articles, dry_run=args.dry_run,
+                               status="draft" if args.concept else "publish")
 
     if not args.dry_run:
         for result in results:
@@ -361,13 +369,25 @@ def main() -> int:
             )
             result["buttons_html"] = buttons_html
             decline_tokens[post["id"]] = decline_token
+            if args.concept:
+                result["concept"] = True
+                result["publiceert"] = "%02d:%02d" % PUBLISH_TIME
 
     send_notification(results, warning_message=warning_message, dry_run=args.dry_run)
+
+    # Concept: social wacht tot publish_pending.py het artikel live zet.
+    if args.concept and not args.dry_run:
+        from publish_pending import add_pending  # noqa: PLC0415
+        for result in results:
+            add_pending(result["article"], result["post"],
+                        decline_tokens.get(result["post"]["id"], ""))
+        logger.info("%d concept(en) klaar voor publicatie om %02d:%02d",
+                    len(results), *PUBLISH_TIME)
 
     # ------------------------------------------------------------------
     # Stap 6: Social publiceren (Bluesky direct, Instagram in dagwachtrij)
     # ------------------------------------------------------------------
-    if not args.dry_run and ENABLE_SOCIAL_POSTING and results:
+    if not args.dry_run and not args.concept and ENABLE_SOCIAL_POSTING and results:
         logger.info(
             "── Stap 6: Social publiceren (Bluesky %ds vertraging, "
             "Instagram → dagwachtrij) ──",

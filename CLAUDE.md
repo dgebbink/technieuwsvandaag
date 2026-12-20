@@ -27,20 +27,25 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
    zodat planning, `date.today()` en logtijden gelijklopen. `CRON_TZ` is geen
    alternatief — cron 3.0pl1 negeert het. Gevonden en gefixt 2026-08-03.
 
-5. **Publicatieritme: alleen maandag en donderdag, 2 artikelen per keer** (sinds
-   de herstart van 2026-11-17; daarvoor van 2026-09-01 tot 2026-11-17 volledig
-   gepauzeerd, daarvóór 5 per dag). Op een publicatiedag zet `scheduler.py` één
-   willekeurig moment tussen 08:00 en 10:00 met twee `main.py`-runs direct na
-   elkaar (één artikel per run; de tweede ziet het eerste als recent → geen dubbel
-   onderwerp), plus 19:45 Instagram-digest (carousel) en 20:00 dagoverzicht. Op
-   andere dagen staat er géén contentregel in de crontab. Instellingen in `.env`:
-   `TNV_PUBLISH_WEEKDAYS` (standaard `0,3`, Python-weekday), `TNV_ARTICLES_PER_PUBLISH_DAY`
-   (2); het venster is `PUBLISH_WINDOW` in `config.py`. Bluesky volgt elk artikel
-   (`ENABLE_SOCIAL_POSTING`). **Uit:** editorial (`ENABLE_EDITORIAL=false`) en de
-   Reel (`ENABLE_REEL=false`, nieuwe vlag; `weekly_reel.py` weigert dan ook zelf).
-   **Pauzeren kan nog steeds** met `TNV_PAUSED=true` + `venv/bin/python3 scheduler.py`:
-   dan vallen alle contentregels weg en weigert elk contentscript zelf te draaien.
-   De pauze-aankondiging (post 2744) staat sinds de herstart als concept.
+5. **Publicatieritme: elke dag één artikel, eerst als concept** (sinds 2026-12-20;
+   daarvoor ma/do 2 artikelen direct live, daarvóór gepauzeerd en nog eerder 5 per
+   dag). Om 21:00 maakt `main.py --concept` één artikel als WordPress-*draft* en zet
+   het in `pending_publish.json`; Nachtwacht toont het 's nachts met Preview-
+   (WP-preview, vereist login) en Decline-knop. Om 10:00 zet `publish_pending.py` het
+   live, en pas dán volgen Bluesky en de Instagram-wachtrij. **Afwijzen** = de
+   Decline-link (verwijdert de post) of het concept in WordPress verwijderen/naar de
+   prullenbak; `publish_pending.py` toetst de WP-status en slaat het dan over. Het
+   haalt bij publicatie het *actuele* uitgelichte beeld uit WP, zodat een nachtelijke
+   "Nieuwe afbeelding" ook op Instagram komt. Lukt publiceren niet (WP onbereikbaar),
+   dan blijft het concept staan tot `PENDING_MAX_AGE_DAYS` (2). Tijden:
+   `CONCEPT_TIME`/`PUBLISH_TIME` in `config.py`. 19:45 Instagram-digest en 20:00
+   dagoverzicht draaien nu ook elke dag. **Uit:** editorial (`ENABLE_EDITORIAL=false`)
+   en de Reel (`ENABLE_REEL=false`).
+   **Pauzeren** met `TNV_PAUSED=true` + `venv/bin/python3 scheduler.py`: dan vallen
+   alle contentregels weg en weigert elk contentscript zelf te draaien (een open
+   concept blijft dan gewoon concept). De Nachtwacht-kant (label "concept — gaat 10:00
+   live", Preview-knop, concept verbergen zodra het live is) zit in
+   `/opt/docker/scripts/nachtrapport/send-report.py` op meterkast.
 
 6. **AdSense en álle cookies zijn van de site af (1 sep 2026).** De site laadt
    geen enkel script van Google meer en zet geen enkele cookie — geverifieerd op
@@ -154,13 +159,13 @@ venv/bin/python3 -c "from scraper import scrape_all_sources; arts = scrape_all_s
 
 ## Scheduling & services (workstation)
 
-- **Cron (user)**: 00:00 `scheduler.py` regenereert het schema → op ma/do één
-  moment (08:00–10:00) met 2× `main.py` na elkaar (zie kernregel 5), 00:00 `log_cleaner.py`,
+- **Cron (user)**: 00:00 `scheduler.py` regenereert het schema → dagelijks 21:00
+  `main.py --concept` en 10:00 `publish_pending.py` (zie kernregel 5), 00:00 `log_cleaner.py`,
   [uit sinds 2026-11-17] ma/wo/vr 09:00 CET `editorial.py` (opiniërend redactiestuk → WP-draft +
   goedkeuringsmail; zie Architecture),
   [uit sinds 2026-11-17, `ENABLE_REEL`] elke 6 dagen 11:00 CET `weekly_reel.py` (silent Instagram-Reel-recap — de
-  cyclus rouleert de weekdag, zie hieronder), 19:45 CET (alleen publicatiedagen) `instagram_digest.py` (bundelt de dagelijkse Instagram-
-  artikelen tot 1 post), 20:00 CET (alleen publicatiedagen) `daily_digest.py` (gecombineerd dagoverzicht:
+  cyclus rouleert de weekdag, zie hieronder), 19:45 CET `instagram_digest.py` (bundelt de dagelijkse Instagram-
+  artikelen tot 1 post), 20:00 CET `daily_digest.py` (gecombineerd dagoverzicht:
   artikelen + Bluesky + Instagram + FAL.ai-tegoed via `bluesky_monitor.py` +
   `instagram_monitor.py` + `budget_monitor.py`).
   De Instagram-sectie toont volgers, posts van vandaag met likes/reacties en de
