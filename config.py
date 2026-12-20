@@ -126,14 +126,11 @@ IMAGE_DISTRIBUTION_FILE: Path = BASE_DIR / "image_distribution.json"
 # lange vaste styling: alle beelden leken op elkaar. Nu wisselen ook omgeving,
 # camerastandpunt en licht, en houdt de prompt het per onderdeel kort.
 IMAGE_DISTRIBUTION_TARGETS: dict = {
-    # Overwegend vrouwen (75%, sinds 2026-11-30 op verzoek; was 60%), met nog
-    # wat afwisseling: gemengd, een man of alleen het product of de plek.
+    # Sinds 2026-12-20 op verzoek: elk nieuwsbeeld is een portret van één jonge
+    # vrouw (was 55% vrouw, 20% vrouwengroep, 10% gemengd, 5% man, 10% niemand).
+    # De andere opties werken nog; terugzetten = hier gewichten toevoegen.
     "people": {
-        "woman_solo": 55,
-        "women_group": 20,
-        "mixed_group": 10,
-        "man_solo": 5,
-        "none": 10,
+        "woman_solo": 1,
     },
     "ethnicity": {
         "Black": 1,
@@ -144,13 +141,15 @@ IMAGE_DISTRIBUTION_TARGETS: dict = {
         "mixed-race": 1,
         "Latina": 1,
     },
+    # Welke openingszin de prompt krijgt; zie _PORTRAIT_STYLES in image_generator.py.
+    "style": {
+        "candid": 1, "outdoor": 1, "intimate": 1,
+    },
     # Kantoor nog maar ~1 op de 9: dat was het decor van vrijwel elk beeld.
+    # Bij stijl "outdoor" wordt alleen uit de buitenomgevingen gekozen.
     "setting": {
         "home": 1, "street": 1, "transit": 1, "cafe": 1, "outdoors": 1,
         "workshop": 1, "event": 1, "lab": 1, "office": 1,
-    },
-    "shot": {
-        "closeup": 1, "portrait": 1, "medium": 1, "wide": 1, "overhead": 1, "low": 1,
     },
     "light": {
         "daylight": 1, "golden": 1, "evening": 1, "dusk": 1, "overcast": 1,

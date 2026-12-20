@@ -156,8 +156,8 @@ def generate_person_variant() -> dict:
     kantoor met schermen) en een lange, vaste beschrijving van uiterlijk en
     kleding; het beeldmodel maakte daar steeds hetzelfde beeld van.
 
-    Post: dict met keys people, gender, scene_population, ethnicity, age,
-          mention_ethnicity, setting, shot en light. gender en scene_population
+    Post: dict met keys people, gender, scene_population, ethnicity,
+          mention_ethnicity, style, setting en light. gender en scene_population
           zijn afgeleid van people (voor de sekse-check en describe_variant).
           De teller in IMAGE_DISTRIBUTION_FILE is bijgewerkt.
     """
@@ -166,8 +166,12 @@ def generate_person_variant() -> dict:
 
     people = _pick_balanced("people", targets["people"], state)
     ethnicity = _pick_balanced("ethnicity", targets["ethnicity"], state)
-    setting = _pick_balanced("setting", targets["setting"], state)
-    shot = _pick_balanced("shot", targets["shot"], state)
+    style = _pick_balanced("style", targets["style"], state)
+    settings = targets["setting"]
+    if style == "outdoor":
+        # Een buitenportret in een server room werkt niet; beperk de omgeving.
+        settings = {k: v for k, v in settings.items() if k in _OUTDOOR_SETTINGS} or settings
+    setting = _pick_balanced("setting", settings, state)
     light = _pick_balanced("light", targets["light"], state)
 
     _save_distribution_state(state)
@@ -180,8 +184,8 @@ def generate_person_variant() -> dict:
         "ethnicity": ethnicity,
         # Losse toggle, niet in de teller: noem de afkomst alleen bij een solo-persoon.
         "mention_ethnicity": random.random() < IMAGE_MENTION_ETHNICITY_PROBABILITY,
+        "style": style,
         "setting": setting,
-        "shot": shot,
         "light": light,
     }
     logger.info("Beeldvariant gekozen: %s", describe_variant(variant))
@@ -218,14 +222,29 @@ _SETTINGS = {
     "lab": "in a research lab or server room",
     "office": "in an office or co-working space",
 }
-_SHOTS = {
-    "closeup": "a close-up detail shot (hands, a device or an object)",
-    "portrait": "a portrait-style shot centred on the main subject",
-    "medium": "a medium shot",
-    "wide": "a wide shot where the surroundings tell the story",
-    "overhead": "seen from directly above",
-    "low": "from a low angle",
+# Openingszinnen van de prompt (2026-12-20, op verzoek): elk nieuwsbeeld begint als
+# portret van één jonge vrouw; het artikel komt pas daarna, als één detail. Claude
+# mag haar, kleding en details aanpassen aan omgeving en artikel, maar houdt deze
+# opbouw en toon aan. "adult" blijft er bewust in staan (zie CLAUDE.md).
+_PORTRAIT_STYLES = {
+    "candid": (
+        "Candid natural light portrait of a breathtaking young adult woman in her "
+        "mid-20s, captivating eyes looking into the lens, effortless messy hair, "
+        "minimal no-makeup look, natural freckles, glowing skin, wearing a simple "
+        "white linen tank top"
+    ),
+    "outdoor": (
+        "Natural outdoor photo of a gorgeous fit young adult woman in her early 20s, "
+        "sun-kissed skin, wet tousled hair after swimming, warm genuine smile, "
+        "natural beauty without makeup, wearing a casual"
+    ),
+    "intimate": (
+        "Intimate candid portrait of a stunning young adult woman in her 20s, soft "
+        "alluring smile, warm brown eyes, natural wavy hair falling over her "
+        "shoulders, wearing a casual off-shoulder knit sweater"
+    ),
 }
+_OUTDOOR_SETTINGS = ("street", "outdoors", "event")
 _LIGHTS = {
     "daylight": "soft natural daylight",
     "golden": "warm golden-hour sunlight",
@@ -238,9 +257,8 @@ _SETTING_LABELS = {
     "outdoors": "buiten", "workshop": "werkplaats", "event": "evenement",
     "lab": "lab", "office": "kantoor",
 }
-_SHOT_LABELS = {
-    "closeup": "close-up", "portrait": "portret", "medium": "halftotaal",
-    "wide": "wijd", "overhead": "van boven", "low": "van laag",
+_STYLE_LABELS = {
+    "candid": "candid portret", "outdoor": "buitenportret", "intimate": "intiem portret",
 }
 _LIGHT_LABELS = {
     "daylight": "daglicht", "golden": "gouden uur", "evening": "avondlicht",
@@ -255,7 +273,7 @@ def describe_variant(variant: dict) -> str:
     if people != "none":
         if variant.get("scene_population") == "solo" and variant.get("mention_ethnicity"):
             parts.append(variant.get("ethnicity", ""))
-    for key, labels in (("setting", _SETTING_LABELS), ("shot", _SHOT_LABELS),
+    for key, labels in (("style", _STYLE_LABELS), ("setting", _SETTING_LABELS),
                         ("light", _LIGHT_LABELS)):
         if variant.get(key):
             parts.append(labels.get(variant[key], variant[key]))
@@ -294,10 +312,9 @@ def build_person_instruction(variant: dict) -> str:
 
 
 def build_scene_instruction(variant: dict) -> str:
-    """Omgeving, camerastandpunt en licht als één regel."""
+    """Omgeving en licht als één regel."""
     return (
         f"Setting: {_SETTINGS.get(variant.get('setting'), _SETTINGS['office'])}. "
-        f"Shot: {_SHOTS.get(variant.get('shot'), _SHOTS['medium'])}. "
         f"Light: {_LIGHTS.get(variant.get('light'), _LIGHTS['daylight'])}."
     )
 
@@ -356,7 +373,11 @@ def _enforce_person_in_prompt(prompt: str, variant: dict) -> str:
     elif people == "none" and (has_women or has_men):
         logger.warning("Variant zonder mensen, maar de prompt noemt toch iemand")
 
-    if addition.strip() and not addition.strip().startswith("No men"):
+    if people != "none" and not re.search(r"\badult\b", prompt + addition, re.IGNORECASE):
+        addition += " Everyone in the frame is an adult in their twenties."
+        logger.warning("'adult' ontbrak in de prompt, aangevuld")
+
+    if addition.strip() and not addition.strip().startswith(("No men", "Everyone")):
         logger.warning("Sekse ontbrak in de prompt (%s), aangevuld", describe_variant(variant))
 
     # Zelfde vangnet voor de afkomst: in de proef van 2026-11-21 liet Claude
@@ -409,133 +430,53 @@ def _strip_no_text_clause(prompt: str) -> str:
     return cleaned
 
 
-def is_sensitive_topic(title: str, article_text: str) -> bool:
-    """Beoordeelt of de standaard beeldstijl ongepast is voor dit artikel.
-
-    De nieuwsprompt dwingt "bright lighting and an optimistic mood" af en
-    zet standaard een persoon centraal. Bij een artikel over bijvoorbeeld
-    beeldmisbruik levert dat een opgewekte foto met een vrouw als middelpunt op
-    — tone-deaf en mogelijk hervictimiserend. Deze check zet die twee dingen uit.
-
-    Bewust een aparte, korte Claude-aanroep vóór de promptgeneratie: alleen zo
-    weten we vóór generate_person_variant() of er een persoonsvariant nodig is,
-    en blijft de teller in image_distribution.json eerlijk voor de artikelen die
-    er wél een gebruiken.
-
-    Pre:  claude CLI is beschikbaar
-    Post: True alleen bij menselijk leed; gewoon negatief zakelijk nieuws
-          (ontslagen, rechtszaken, boetes, storingen) telt niet mee. Bij twijfel
-          of een fout: False — de guard mag de normale flow niet blokkeren.
-    """
-    instruction = (
-        "Return a single JSON field:\n"
-        "\"sensitive\": true or false. Answer true only if a bright, optimistic "
-        "stock-style photo with a cheerful person as the focal subject would be "
-        "tone-deaf, disrespectful or harmful for this news article — for example "
-        "sexual abuse or image-based abuse, violence, death, war, terrorism, "
-        "serious crime, exploitation, harassment, discrimination, child safety, "
-        "or addiction. "
-        "Answer false for ordinary technology, product, research, business or "
-        "policy news, including negative business news such as layoffs, "
-        "lawsuits, fines, outages or data breaches without personal harm.\n\n"
-        f"Article title: {title}\n"
-        f"Article text:\n{article_text[:1000]}\n\n"
-        "Respond with only valid JSON, no markdown fences."
-    )
-    try:
-        data = _extract_json(_call_claude(instruction, timeout=45))
-        if isinstance(data, dict):
-            return bool(data.get("sensitive", False))
-    except Exception as exc:
-        logger.warning("Gevoeligheidscheck mislukt (val terug op normale stijl): %s", exc)
-    return False
-
-
-# Wat vroeger in _SENSITIVE_NEGATIVE_PROMPT stond. fal-ai/flux/dev kent geen
-# negative_prompt (staat niet in hun schema), dus daar deed het niets; flux volgt
-# wél expliciete uitsluitingen in de prompt zelf — zo werkt "no text or
-# lettering" in de andere varianten ook. Deterministisch aangehangen in plaats van via de
-# Claude-instructie: die laat instructies vallen (zie _enforce_person_in_prompt).
-_SENSITIVE_PROMPT_SUFFIX = (
-    " Sober and restrained throughout: nobody in the frame is smiling, laughing, "
-    "cheering or celebrating, there are no thumbs-up or triumphant gestures, no "
-    "festive or party atmosphere, and no vibrant, saturated or upbeat colour "
-    "palette."
-)
-
-
-def _build_sensitive_image_prompt(title: str, article_text: str) -> str:
-    """Beeldprompt voor een gevoelig onderwerp: ingetogen en zonder slachtoffer.
-
-    Post: de prompt eindigt altijd op _SENSITIVE_PROMPT_SUFFIX, ook wanneer
-          Claude ongeldige JSON teruggaf en de ruwe tekst wordt gebruikt
-    """
-    instruction = (
-        "Return a single JSON field:\n"
-        "\"prompt\": A 2-sentence English prompt for a photorealistic image to "
-        "accompany a news article about a sensitive or distressing subject. "
-        "Be restrained and respectful. Do NOT make any person the cheerful focal "
-        "subject, do not depict victims, distress, or anyone who could be read as "
-        "a victim, and do not use bright or celebratory styling. "
-        "Prefer a conceptual, understated scene — architecture, empty spaces, "
-        "objects, institutional or infrastructural context — with neutral, even "
-        "lighting and a calm, serious mood. "
-        "Do NOT add any clause about text, lettering or watermarks; text in the "
-        "image is acceptable and must not be excluded. "
-        "Note: if the article refers to AI or language 'models', this means LLM/AI "
-        "models, not fashion or photo models.\n\n"
-        f"Article title: {title}\n"
-        f"Article text:\n{article_text[:1000]}\n\n"
-        "Respond with only valid JSON, no markdown fences."
-    )
-    raw = _call_claude(instruction, timeout=60)
-    try:
-        data = _extract_json(raw)
-        if isinstance(data, dict) and data.get("prompt"):
-            return _strip_no_text_clause(data["prompt"]).rstrip() + _SENSITIVE_PROMPT_SUFFIX
-        raise ValueError("geen 'prompt'-veld")
-    except Exception:
-        logger.warning("Claude returned non-JSON for sensitive image prompt, using raw text")
-        return _strip_no_text_clause(raw).rstrip() + _SENSITIVE_PROMPT_SUFFIX
-
-
 def generate_image_prompt(title: str, article_text: str) -> tuple[str, dict, bool]:
     """Ask Claude for an image prompt.
 
-    Pre:  claude CLI is available; title is non-empty
-    Post: returns (prompt_text, persoonsvariant, is_sensitive). Bij een gevoelig
-          onderwerp is de variant een lege dict: er wordt dan geen persoon
-          voorgeschreven, en de teller in image_distribution.json blijft
-          ongemoeid. mailer laat de 'Beeld-variant'-regel dan weg (falsy dict).
-    """
-    if is_sensitive_topic(title, article_text):
-        logger.info("Gevoelig onderwerp gedetecteerd — ingetogen beeldstijl voor: %s", title)
-        return _build_sensitive_image_prompt(title, article_text), {}, True
+    Sinds 2026-12-20 (op verzoek) is elk nieuwsbeeld een portret van één jonge
+    vrouw dat begint met een van de openingen uit _PORTRAIT_STYLES; het artikel
+    komt erin als één concreet detail. Er is geen aparte stijl meer voor gevoelige
+    onderwerpen — ook een artikel over geweld of misbruik krijgt dit beeld.
 
+    Pre:  claude CLI is available; title is non-empty
+    Post: returns (prompt_text, variant, False). Het derde element bestaat nog
+          voor de aanroepers; het was de vlag van de verwijderde gevoeligheidscheck.
+    """
     variant = generate_person_variant()
     recent = _recent_images(_load_distribution_state())
     recent_block = (
-        "Make it clearly different in subject and composition from these recent "
-        "images:\n" + "\n".join(f"- {r}" for r in recent) + "\n\n"
+        "Make it clearly different in pose, clothing, surroundings and article "
+        "detail from these recent images:\n" + "\n".join(f"- {r}" for r in recent) + "\n\n"
     ) if recent else ""
+
+    if variant.get("people") == "woman_solo":
+        opener = _PORTRAIT_STYLES.get(variant.get("style"), _PORTRAIT_STYLES["candid"])
+        eth = variant.get("ethnicity", "") if variant.get("mention_ethnicity") else ""
+        subject = (
+            "Start the prompt with this opening and keep its wording, structure "
+            "and tone; you may only adapt the clothing and small details so they "
+            f"suit the setting:\n\"{opener} ...\"\n"
+            + (f"She is {eth}; say so in the prompt.\n" if eth else "")
+            + "She stays the clear focal point. Call her literally \"a woman\".\n"
+        )
+    else:
+        subject = build_person_instruction(variant) + "\n"
 
     instruction = (
         "Return a single JSON field:\n"
-        "\"prompt\": one or two English sentences (max 60 words) for a "
-        "photorealistic editorial photo for this tech news article. Pick ONE "
-        "concrete idea from the article and show it simply. Do not show people "
-        "looking at a dashboard or screen unless the story is really about "
-        "software or an app.\n"
-        f"{build_scene_instruction(variant)} Mood: optimistic, never dark or gloomy. "
-        "If these ingredients clash with each other or the story, choose the most "
-        "natural combination.\n"
-        f"{build_person_instruction(variant)}\n"
+        "\"prompt\": two or three English sentences (max 90 words) for a "
+        "photorealistic photo to accompany this tech news article.\n"
+        f"{subject}"
+        f"{build_scene_instruction(variant)}\n"
+        "After the portrait, tie the photo to the article with ONE concrete, "
+        "natural detail: something she holds or uses, or something in her "
+        "surroundings. Do not show her staring at a dashboard or screen unless the "
+        "story is really about software or an app.\n"
         "Where it fits, hint at the brand through colour or product design. "
         "Do NOT add any clause about text, lettering or watermarks; text in the "
         "image is acceptable and must not be excluded. "
         "Note: if the article refers to AI or language 'models', "
-        "this means LLM/AI models, not fashion or photo models — do not let this "
-        "influence how any people in the image are styled.\n\n"
+        "this means LLM/AI models, not fashion or photo models.\n\n"
         f"{recent_block}"
         f"Article title: {title}\n"
         f"Article text:\n{article_text[:1000]}\n\n"
@@ -853,9 +794,6 @@ def generate_image_for_article(
         return None
     try:
         logger.info("Afbeeldingsprompt genereren via Claude voor: %s", title)
-        # De sensitive-vlag stuurt hier niets meer aan: de ingetogen beeldtaal
-        # zit sinds _SENSITIVE_PROMPT_SUFFIX in de prompt zelf, waar flux hem
-        # ook echt leest.
         image_prompt, variant, _sensitive = generate_image_prompt(title, article_text)
         if variant_out is not None:
             variant_out.update(variant)

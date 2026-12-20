@@ -507,28 +507,21 @@ implementaties zitten in het pakket `image_providers/` achter één interface
 > wél, zoals "no text or lettering" al liet zien. `generate_fal_image()` heeft de
 > parameter daarom niet meer; voeg hem niet opnieuw toe.
 
-**Beeldvariatie: kort beschrijven, veel afwisselen (sinds 2026-11-21).** Daarvoor
-schreef de prompt één vast decor voor (licht kantoor, lab of vergaderruimte met
-schermen), een lange vaste styling voor vrouwen (huid, make-up, figuur,
-"seductive") en vaste kledingzinnen (casual/streetwear), en plakte
-`_enforce_person_in_prompt()` die er alsnog achter als Claude ze wegliet. Gevolg:
-prompts van 100–150 woorden en beelden die onderling inwisselbaar waren (drie
-vrouwen rond een eiken tafel die naar een scherm wijzen). Nu:
+**Nieuwsbeeld = portret van één jonge vrouw (sinds 2026-12-20, op verzoek).**
+De prompt begint met een van drie vaste openingen uit `_PORTRAIT_STYLES` (candid
+portret, buitenportret, intiem portret); Claude mag alleen kleding en details aan
+omgeving en artikel aanpassen. Het artikel komt erin als **één concreet detail**
+(iets wat ze vasthoudt of iets in de omgeving). Daarvoor (2026-11-21 t/m 12-19)
+was het een gevarieerde mix van vrouwen, groepen, een man of geen mensen.
 
-- `generate_person_variant()` kiest via de teller vijf dimensies uit
-  `IMAGE_DISTRIBUTION_TARGETS`: `people` (55% één vrouw, 20% vrouwengroep, 10%
-  gemengd, 5% één man, 10% geen mensen — sinds 2026-11-30 op verzoek 75% vrouwen),
-  `ethnicity` (leeftijd is geen dimensie meer: de prompt zegt "adult Gen Z"),
-  `setting` (9 omgevingen, kantoor is er één van), `shot` en `light`.
-- Elke dimensie is één korte zin (`_SETTINGS`, `_SHOTS`, `_LIGHTS`,
-  `build_person_instruction()`); vrouwen zijn "attractive", verder kiest Claude
-  uiterlijk en kleding zelf ("dressed for the setting"). Houd dat kort: elke vaste
-  opsomming wordt bij het beeldmodel weer één vast type.
-- De prompt is maximaal ~60 woorden en kiest één idee uit het artikel; geen
-  mensen-voor-een-dashboard tenzij het over software gaat.
+- `generate_person_variant()` kiest via de teller uit `IMAGE_DISTRIBUTION_TARGETS`:
+  `people` (nu alleen `woman_solo`; de groeps-, man- en geen-mensenpaden werken nog,
+  terugzetten = gewichten toevoegen in `config.py`), `ethnicity`, `style` (welke
+  opening), `setting` en `light`. Bij stijl `outdoor` alleen buitenomgevingen
+  (`_OUTDOOR_SETTINGS`), anders krijg je "wet hair after swimming" in een server room.
 - **Geheugen:** `_remember_image()` zet een samenvatting van de laatste
   `IMAGE_RECENT_MEMORY` (6) beelden onder `recent` in `image_distribution.json`;
-  die gaan mee met de opdracht er in onderwerp en compositie van af te wijken.
+  die gaan mee met de opdracht af te wijken in pose, kleding, omgeving en detail.
 
 **De sekse moet nog steeds letterlijk in de prompt staan.** Claude liet hem
 eerder in 25 van de 53 groepsbeelden weg ("three young colleagues"), en
@@ -538,9 +531,11 @@ vrouwengroep altijd "No men appear anywhere in the frame." erachter (anders
 verschijnt er "a colleague" = een man) en controleert bij een gemengde groep dat
 beide genoemd zijn. Styling of kleding plakt hij níét meer bij.
 
-**"adult" moet naast "Gen Z" blijven staan.** Generatie Z begint bij tieners,
-beeldmodellen renderen leeftijd regelmatig jonger, en de vrouwen worden als
-"attractive" beschreven. Haal "adult" er niet uit.
+**"adult" moet in de prompt blijven staan.** Beeldmodellen renderen leeftijd
+regelmatig jonger, en de openingen beschrijven de vrouw nadrukkelijk als mooi.
+Daarom staat "young adult woman" in elke opening van `_PORTRAIT_STYLES`, en vult
+`_enforce_person_in_prompt()` "Everyone in the frame is an adult in their
+twenties." aan als Claude "adult" toch weglaat. Haal dat niet weg.
 
 Twee promptvarianten, bewust gescheiden — en op een fundamenteel andere manier
 opgebouwd:
@@ -548,7 +543,7 @@ opgebouwd:
 | | `generate_image_prompt()` (nieuws) | `generate_editorial_image_prompt()` |
 |---|---|---|
 | Wie schrijft de prompt | Claude schrijft de hele prompt | **vaste template**; Claude vult alleen `{thema}` in |
-| Sfeer | vast "bright lighting, optimistic mood" | dramatisch zijlicht, hoog contrast, moody, 35mm, gedempt palet met één accentkleur |
+| Sfeer | portret van een jonge vrouw, vaste opening | dramatisch zijlicht, hoog contrast, moody, 35mm, gedempt palet met één accentkleur |
 | Uitsluitingen | "no text or lettering" in de prompt zelf | idem, plus "not a cartoon, not a 3d render, no oversaturated colours, no distorted hands" in de template |
 
 Logo-uitsluitingen zijn er in alle drie de varianten uit (2026-08-04, op verzoek). Ze stonden er omdat flux/dev anders merktekens hallucineert; zie je vervormde pseudo-logo's terugkomen, dan is dát de plek om te kijken.
@@ -562,24 +557,12 @@ titel, zodat er altijd een werkbare prompt uitkomt.
 De nieuwsvariant past niet op een opiniestuk: een zonnig kantoorbeeld bij een
 kritische editorial ondermijnt het betoog.
 
-**Guard voor gevoelige onderwerpen.** `is_sensitive_topic()` draait vóór de
-promptgeneratie van nieuwsartikelen. Bij menselijk leed (beeldmisbruik, geweld,
-uitbuiting, kindveiligheid…) vervalt zowel de opgewekte toon als de
-persoonsvariant: `_build_sensitive_image_prompt()` vraagt om een ingetogen,
-conceptueel beeld zonder slachtoffers, met `_SENSITIVE_PROMPT_SUFFIX` er
-deterministisch achter (sluit lachen, juichen, thumbs-up en verzadigde kleuren
-expliciet uit — in de prompt zelf, niet als negative). Gewoon negatief zakelijk
-nieuws — ontslagen, rechtszaken, boetes — telt bewust *niet* mee, anders vangt
-de guard de halve nieuwsstroom.
-
-De check zit bewust vóór `generate_person_variant()`: alleen zo blijft de teller
-in `image_distribution.json` eerlijk voor de artikelen die wél een persoon
-tonen. Bij een gevoelig artikel is de variant een lege dict, waardoor `mailer`
-de "Beeld-variant"-regel vanzelf weglaat. Faalt de check, dan wordt hij als
-niet-gevoelig behandeld — de guard mag de normale flow nooit blokkeren.
-
-Aanleiding: op 2026-06-23 leverde de standaardstijl bij een artikel over
-beeldmisbruik bijna een opgewekt beeld met een vrouw als middelpunt op.
+**Geen aparte stijl meer voor gevoelige onderwerpen (sinds 2026-12-20, op verzoek).**
+`is_sensitive_topic()` en de ingetogen promptvariant zijn verwijderd; ook een
+artikel over geweld, misbruik of oorlog krijgt het vrouwenportret. Die guard
+bestond omdat de standaardstijl op 2026-06-23 bij een artikel over beeldmisbruik
+bijna een opgewekt beeld met een vrouw als middelpunt opleverde; terughalen kan
+uit git (commit vóór 2026-12-20).
 
 > **Dode code:** `fetch_brand_logo()` en `composite_logo()` worden nergens
 > aangeroepen — de logo-compositing die hier eerder beschreven stond, gebeurt
