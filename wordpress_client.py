@@ -3,8 +3,11 @@ WordPress REST API client: beheert categorieën, tags, media-uploads en draft-po
 Gebruikt Application Password authenticatie.
 """
 import base64
+import hashlib
+import hmac
 import logging
 import mimetypes
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Optional
@@ -15,6 +18,8 @@ from ai_processor import ProcessedArticle
 from config import (
     EDITORIAL_CATEGORY,
     IMAGE_STRATEGY,
+    PENDING_MAX_AGE_DAYS,
+    TNV_PREVIEW_SECRET,
     USER_AGENT,
     WP_APP_PASSWORD,
     WP_URL,
@@ -22,6 +27,22 @@ from config import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def public_preview_url(post_id: int) -> str | None:
+    """Previewlink voor een concept die zonder WP-login werkt, of None zonder geheim.
+
+    De gewone ``?preview=true`` geeft wie niet is ingelogd een 404. De mu-plugin
+    ``tnv-public-preview.php`` toont het concept wél als ``tnv_preview`` een geldige
+    HMAC over ``post_id|verloopt`` draagt. Geldig zolang een concept kan blijven staan
+    (``PENDING_MAX_AGE_DAYS``) plus een dag marge.
+    """
+    if not TNV_PREVIEW_SECRET or not post_id:
+        return None
+    expires = int(time.time()) + (PENDING_MAX_AGE_DAYS + 1) * 86400
+    sig = hmac.new(TNV_PREVIEW_SECRET.encode(), f"{post_id}|{expires}".encode(),
+                   hashlib.sha256).hexdigest()[:32]
+    return f"{WP_URL.rstrip('/')}/?p={post_id}&tnv_preview={expires}.{sig}"
 
 
 class WordPressClient:

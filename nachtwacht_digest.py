@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from config import NACHTWACHT_DIGEST
+from wordpress_client import public_preview_url
 
 logger = logging.getLogger(__name__)
 
@@ -37,8 +38,10 @@ def articles_summary(articles_data: list[dict]) -> list[dict]:
         out.append({
             "titel": getattr(art, "titel", None),
             "post_id": post.get("id"),
-            # Een concept heeft nog geen publieke URL: dan de WP-preview (vereist login).
-            "link": (post.get("preview_url") if concept else None)
+            # Een concept heeft nog geen publieke URL: dan een ondertekende preview die
+            # zonder login werkt, en anders de WP-preview (vereist login).
+            "link": ((public_preview_url(post.get("id")) or post.get("preview_url"))
+                     if concept else None)
                     or post.get("link") or post.get("preview_url"),
             # Concept: gaat om `publiceert` (Amsterdam-tijd) de volgende ochtend live,
             # tenzij afgewezen via decline_url of in WordPress.

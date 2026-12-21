@@ -60,6 +60,9 @@ ENABLE_REEL: bool = os.environ.get("ENABLE_REEL", "false").lower() == "true"
 
 # WordPress
 WP_URL: str = os.environ.get("WP_URL", "https://technieuwsvandaag.nl")
+# Ondertekent de publieke conceptpreview (mu-plugin wordpress/mu-plugins/tnv-public-preview.php,
+# dat hetzelfde geheim kent). Leeg = alleen de gewone WP-preview, die een login vereist.
+TNV_PREVIEW_SECRET: str = os.environ.get("TNV_PREVIEW_SECRET", "")
 WP_USERNAME: str = os.environ.get("WP_USERNAME", "")
 WP_APP_PASSWORD: str = os.environ.get("WP_APP_PASSWORD", "")
 
