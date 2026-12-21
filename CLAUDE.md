@@ -231,7 +231,12 @@ venv/bin/python3 -c "from scraper import scrape_all_sources; arts = scrape_all_s
   alleen op LAN/VPN.
 - **Service watchdog**: `service_watchdog.sh` elke 5 min via cron (in de
   scheduler-template) — herstart gestopte supervisor-services, herstelt
-  log-permissies, en logt wat het deed naar `logs/service_watchdog.log`.
+  log-permissies, en logt wat het deed naar `logs/service_watchdog.log`. Hij
+  herstart de approval-server óók als een `*.py` of `.env` nieuwer is dan het
+  proces: de server importeert sommige modules pas bij een dashboard-job en mengde
+  anders oude en nieuwe code (`cannot import name … from 'config'`). Niet zolang
+  `/busy` een lopende job meldt; achtergrondthreads moeten daarvoor de naamprefix
+  `_WORK_PREFIX` dragen.
 - **Op oracle-web**: cron (ubuntu) 06:00+18:00 draait `nginx_stats.py` → JSON-cache
   voor de analytics-pagina; root-cron 05:15 UTC draait
   `/usr/local/bin/ssl_watchdog.sh` (kopie van `ssl_watchdog.sh` hier) — controleert
