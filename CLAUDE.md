@@ -31,7 +31,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
    daarvoor ma/do 2 artikelen direct live, daarvóór gepauzeerd en nog eerder 5 per
    dag). Om 21:00 maakt `main.py --concept` één artikel als WordPress-*draft* en zet
    het in `pending_publish.json`; Nachtwacht toont het 's nachts met Preview-
-   (WP-preview, vereist login) en Decline-knop. Om 10:00 zet `publish_pending.py` het
+   (ondertekende link die zonder login werkt: `public_preview_url()` → mu-plugin
+   `wordpress/mu-plugins/tnv-public-preview.php` op meterkast; geheim `TNV_PREVIEW_SECRET`
+   in `.env` én in `tnv-preview-secret.php` naast de plugin — de kale `?preview=true` geeft
+   anoniem een 404) en Decline-knop. Om 10:00 zet `publish_pending.py` het
    live, en pas dán volgen Bluesky en de Instagram-wachtrij. **Afwijzen** = de
    Decline-link (verwijdert de post) of het concept in WordPress verwijderen/naar de
    prullenbak; `publish_pending.py` toetst de WP-status en slaat het dan over. Het
