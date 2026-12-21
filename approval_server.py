@@ -42,6 +42,11 @@ app = Flask(__name__)
 # In-memory job store for dashboard submit requests
 _jobs: dict = {}  # job_id -> {"status": "pending"/"done"/"error", "result": dict}
 
+# Achtergrondwerk (submit, nieuw beeld, herschrijven) draait in threads met deze
+# naamprefix. /busy telt ze, zodat service_watchdog.sh de server niet herstart
+# terwijl er een job loopt — die zou dan stil afbreken.
+_WORK_PREFIX = "work-"
+
 
 @app.route("/decline/<token>")
 def decline(token: str):
@@ -253,7 +258,7 @@ def revise(token: str):
         except Exception as e:
             logging.error(f"Revise failed for {post_id}: {e}")
 
-    threading.Thread(target=_do_revise, daemon=True).start()
+    threading.Thread(target=_do_revise, daemon=True, name=f"{_WORK_PREFIX}revise").start()
 
     return _html_response(
         "Editorial wordt herschreven",
@@ -370,7 +375,7 @@ def new_image(token: str):
         except Exception as e:
             logging.error(f"New image failed for {post_id}: {e}")
 
-    threading.Thread(target=_do_new_image, daemon=True).start()
+    threading.Thread(target=_do_new_image, daemon=True, name=f"{_WORK_PREFIX}new-image").start()
 
     return _html_response(
         "Nieuwe afbeelding wordt gegenereerd",
@@ -408,7 +413,7 @@ def submit():
             _jobs[job_id] = {"status": "error", "result": {"error": str(e)}}
             logging.error(f"Job {job_id} exception: {e}")
 
-    threading.Thread(target=_run, daemon=True).start()
+    threading.Thread(target=_run, daemon=True, name=f"{_WORK_PREFIX}submit").start()
     return jsonify({"job_id": job_id})
 
 
@@ -428,6 +433,14 @@ def health():
     """Health check endpoint; also cleans up expired tokens."""
     cleanup_expired()
     return "OK", 200
+
+
+@app.route("/busy")
+def busy():
+    """Aantal lopende achtergrondjobs; gebruikt door service_watchdog.sh."""
+    n = sum(1 for t in threading.enumerate()
+            if t.name.startswith(_WORK_PREFIX) and t.is_alive())
+    return jsonify({"busy": n})
 
 
 def _html_response(title: str, body: str, error: bool = False) -> str:
