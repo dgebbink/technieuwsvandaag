@@ -116,11 +116,14 @@ IMAGE_DISTRIBUTION_FILE: Path = BASE_DIR / "image_distribution.json"
 # lange vaste styling: alle beelden leken op elkaar. Nu wisselen ook omgeving,
 # camerastandpunt en licht, en houdt de prompt het per onderdeel kort.
 IMAGE_DISTRIBUTION_TARGETS: dict = {
-    # Sinds 2026-12-20 op verzoek: elk nieuwsbeeld is een portret van één jonge
-    # vrouw (was 55% vrouw, 20% vrouwengroep, 10% gemengd, 5% man, 10% niemand).
-    # De andere opties werken nog; terugzetten = hier gewichten toevoegen.
+    # Sinds 2026-12-20 op verzoek: elk nieuwsbeeld is een portret van een jonge
+    # vrouw; sinds 2026-12-24 is ~1 op de 4 een groepsportret van twee of drie
+    # jonge vrouwen in dezelfde stijl (_GROUP_PORTRAIT_STYLES). Daarvóór: 55% vrouw,
+    # 20% vrouwengroep, 10% gemengd, 5% man, 10% niemand. De andere opties werken
+    # nog; terugzetten = hier gewichten toevoegen.
     "people": {
-        "woman_solo": 1,
+        "woman_solo": 3,
+        "women_group": 1,
     },
     "ethnicity": {
         "Black": 1,

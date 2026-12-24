@@ -230,6 +230,27 @@ _PORTRAIT_STYLES = {
         "shoulders, wearing a casual off-shoulder knit sweater"
     ),
 }
+# Groepsvariant van dezelfde openingen (2026-12-24, op verzoek): zelfde toon en
+# opbouw, maar twee of drie vrouwen. Sleutels gelijk aan _PORTRAIT_STYLES, zodat de
+# stijlteller voor beide geldt.
+_GROUP_PORTRAIT_STYLES = {
+    "candid": (
+        "Candid natural light group portrait of three breathtaking young adult women "
+        "in their mid-20s, captivating eyes looking into the lens, effortless messy "
+        "hair, minimal no-makeup looks, natural freckles, glowing skin, wearing "
+        "simple white and neutral linen tops"
+    ),
+    "outdoor": (
+        "Natural outdoor photo of three gorgeous fit young adult women in their early "
+        "20s, sun-kissed skin, wet tousled hair after swimming, warm genuine smiles, "
+        "natural beauty without makeup, wearing casual"
+    ),
+    "intimate": (
+        "Intimate candid portrait of two stunning young adult women in their 20s, soft "
+        "alluring smiles, warm eyes, natural wavy hair falling over their shoulders, "
+        "wearing casual off-shoulder knit sweaters"
+    ),
+}
 _LIGHTS = {
     "daylight": "soft natural daylight",
     "golden": "warm golden-hour sunlight",
@@ -450,6 +471,16 @@ def generate_image_prompt(title: str, article_text: str) -> tuple[str, dict, boo
             + (f"She is {eth}; say so in the prompt.\n" if eth else "")
             + "She stays the clear focal point. Call her literally \"a woman\".\n"
         )
+    elif variant.get("people") == "women_group":
+        opener = _GROUP_PORTRAIT_STYLES.get(variant.get("style"), _GROUP_PORTRAIT_STYLES["candid"])
+        subject = (
+            "Start the prompt with this opening and keep its wording, structure "
+            "and tone; you may only adapt the clothing and small details so they "
+            f"suit the setting:\n\"{opener} ...\"\n"
+            "The women are of varied backgrounds. They stay the clear focal point, "
+            "together in one natural moment. Call them literally \"women\"; no men "
+            "in the frame.\n"
+        )
     else:
         subject = build_person_instruction(variant) + "\n"
 
@@ -460,8 +491,8 @@ def generate_image_prompt(title: str, article_text: str) -> tuple[str, dict, boo
         f"{subject}"
         f"{build_scene_instruction(variant)}\n"
         "After the portrait, tie the photo to the article with ONE concrete, "
-        "natural detail: something she holds or uses, or something in her "
-        "surroundings. Do not show her staring at a dashboard or screen unless the "
+        "natural detail: something she (or one of them) holds or uses, or "
+        "something in the surroundings. Do not show her staring at a dashboard or screen unless the "
         "story is really about software or an app.\n"
         "Where it fits, hint at the brand through colour or product design. "
         "Do NOT add any clause about text, lettering or watermarks; text in the "
