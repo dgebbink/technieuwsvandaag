@@ -329,7 +329,7 @@ scraper.py → ai_processor.py → image_generator.py → wordpress_client.py �
     duplicaat-toets zit nu vóór de samenvatting in plaats van erna, dus een
     artikel dat op een recente publicatie lijkt kost geen dure aanroep meer.
     `similar_to_recent_titles()` blijft als gratis lokaal vangnet achteraf.
-- `image_generator.py` vraagt Claude om een FAL.ai prompt + brand_domain (JSON), genereert afbeelding via FAL.ai, haalt echt logo op via Google favicon service en composit het over de afbeelding (PIL, bottom-right)
+- `image_generator.py` laat Claude een beeldprompt schrijven (portret van een jonge vrouw, zie Afbeeldingsgeneratie), maakt het beeld via de providerketen en zet er het AI-label op
 - `wordpress_client.py` maakt categorieën/tags aan, uploadt afbeelding, publiceert de post; produceert `list[dict]` met `{'article': ProcessedArticle, 'post': {'id', 'preview_url', 'link', 'image_url', 'title'}}`
 - `mailer.py` verstuurt HTML-notificatiemail met de afbeelding en twee knoppen per artikel
 - **Sinds 2026-11-26 geen losse mails meer** per run en geen 20:00-dagoverzicht (verzoek Dennis):
@@ -406,7 +406,7 @@ in die meta, zodat een revisie niets uit WordPress hoeft terug te halen.
 | `approval_server.py` | Flask approval server (incl. `/submit` dashboard endpoint) |
 | `adhoc_processor.py` | Verwerkt één URL direct naar WordPress post (dashboard flow) |
 | `approval_tokens.json` | Pending tokens — niet verwijderen |
-| `image_distribution.json` | Persistente teller voor de beeldvariatie (personen, omgeving, shot, licht) plus de laatste 6 beelden onder `recent`; stuurt de verdeling naar `IMAGE_DISTRIBUTION_TARGETS` in `config.py` |
+| `image_distribution.json` | Persistente teller voor de beeldvariatie (personen, etniciteit, portretstijl, omgeving, licht) plus de laatste 6 beelden onder `recent`; stuurt de verdeling naar `IMAGE_DISTRIBUTION_TARGETS` in `config.py` |
 | `posted_urls.txt` | Één URL per regel, voorkomt dubbele posts |
 | `sources.txt` | Één domein/URL per regel |
 
@@ -417,12 +417,13 @@ logo's/tekst (FAL.ai hallucineerde anders logo's). Daarna zet `add_ai_label()`
 het AI-label op het beeld.
 
 **Wélke dienst het beeld maakt staat los van de prompt**: `IMAGE_PROVIDER` in
-`.env` kiest tussen `fal` (FAL.ai flux/dev, standaard) en `nanobanana` (Nano
-Banana 2 / `gemini-3.1-flash-image` via de Gemini Interactions API). De
+`.env` kiest tussen `webgemini` (gratis, via gemini.google.com), `nanobanana`
+(Nano Banana 2 / `gemini-3.1-flash-image` via de Gemini Interactions API) en
+`fal` (FAL.ai flux/dev). De
 implementaties zitten in het pakket `image_providers/` achter één interface
 (`ImageProvider.generate_image(prompt, dest_path, options)`);
 `image_generator.py` gaat alleen nog over de prompt en de nabewerking en roept
-`generate_provider_image()` aan. Twee dingen om te weten bij wijzigingen:
+`generate_provider_image()` aan. Om te weten bij wijzigingen:
 
 - **De keten is `webgemini` → `nanobanana` → `fal`** (`IMAGE_PROVIDER` +
   komma-gescheiden `IMAGE_FALLBACK_PROVIDER`), van gratis naar duur.
@@ -508,8 +509,7 @@ implementaties zitten in het pakket `image_providers/` achter één interface
   waar ze in een echte foto zouden staan (apparaten, schermen, signage,
   verpakking), klein en terloops, nooit als blikvanger.
   `generate_provider_image()` plakt de suffix er op het laatste moment achter,
-  dus hij geldt voor álle promptvarianten — nieuws, editorial én gevoelig
-  onderwerp. **De FAL-prompts zijn hierdoor letterlijk ongewijzigd** t.o.v.
+  dus hij geldt voor beide promptvarianten — nieuws én editorial. **De FAL-prompts zijn hierdoor letterlijk ongewijzigd** t.o.v.
   2026-08-04: `FalImageProvider.prompt_suffix` is leeg, en flux zou er toch
   vervormde merktekens van maken.
   > **De uitzonderingszin achteraan is niet optioneel.** De gedeelde
@@ -569,7 +569,7 @@ opgebouwd:
 | Sfeer | portret van een jonge vrouw, vaste opening | dramatisch zijlicht, hoog contrast, moody, 35mm, gedempt palet met één accentkleur |
 | Uitsluitingen | "no text or lettering" in de prompt zelf | idem, plus "not a cartoon, not a 3d render, no oversaturated colours, no distorted hands" in de template |
 
-Logo-uitsluitingen zijn er in alle drie de varianten uit (2026-08-04, op verzoek). Ze stonden er omdat flux/dev anders merktekens hallucineert; zie je vervormde pseudo-logo's terugkomen, dan is dát de plek om te kijken.
+Logo-uitsluitingen zijn er in beide varianten uit (2026-08-04, op verzoek). Ze stonden er omdat flux/dev anders merktekens hallucineert; zie je vervormde pseudo-logo's terugkomen, dan is dát de plek om te kijken.
 
 De beeldtaal voor editorials ligt vast in `_EDITORIAL_IMAGE_TEMPLATE` zodat ze als
 **serie** herkenbaar zijn; alleen het thema wisselt. Claude levert daarvoor een
@@ -613,9 +613,7 @@ lengte van de prompt. Drie regels die daaruit volgen:
    ging die stap van ~190.000 naar ~48.000 tokens per run. Let wel op de
    tegenhanger die elders in dit bestand terugkomt: twee *tegenstrijdige*
    opdrachten in één prompt laat het model er willekeurig één van vallen. Opeen-
-   volgende filters op één lijst mogen samen; de gevoeligheidscheck van
-   `image_generator.py` blijft bewust apart, want die moet juist *tegen* de
-   opgewekte huisstijl in kunnen gaan.
+   volgende filters op één lijst mogen samen, tegenstrijdige niet.
 3. **Laat Claude niet browsen naar tekst die je al hebt.** `process_article()`
    zei "lees het artikel via de meegeleverde link" óók als de tekst al in de
    prompt stond; de CLI ging dan zelf op onderzoek (WebFetch, WebSearch, Bash)
