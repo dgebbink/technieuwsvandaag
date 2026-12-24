@@ -406,7 +406,7 @@ in die meta, zodat een revisie niets uit WordPress hoeft terug te halen.
 | `approval_server.py` | Flask approval server (incl. `/submit` dashboard endpoint) |
 | `adhoc_processor.py` | Verwerkt één URL direct naar WordPress post (dashboard flow) |
 | `approval_tokens.json` | Pending tokens — niet verwijderen |
-| `image_distribution.json` | Persistente teller voor de beeldvariatie (personen, etniciteit, portretstijl, omgeving, licht) plus de laatste 6 beelden onder `recent`; stuurt de verdeling naar `IMAGE_DISTRIBUTION_TARGETS` in `config.py` |
+| `image_distribution.json` | Persistente teller voor de beeldvariatie (personen, etniciteit, portretstijl, licht) plus de laatste 6 beelden onder `recent`; stuurt de verdeling naar `IMAGE_DISTRIBUTION_TARGETS` in `config.py` |
 | `posted_urls.txt` | Één URL per regel, voorkomt dubbele posts |
 | `sources.txt` | Één domein/URL per regel |
 
@@ -540,8 +540,14 @@ was het een gevarieerde mix van vrouwen, groepen, een man of geen mensen.
 - `generate_person_variant()` kiest via de teller uit `IMAGE_DISTRIBUTION_TARGETS`:
   `people` (nu alleen `woman_solo`; de groeps-, man- en geen-mensenpaden werken nog,
   terugzetten = gewichten toevoegen in `config.py`), `ethnicity`, `style` (welke
-  opening), `setting` en `light`. Bij stijl `outdoor` alleen buitenomgevingen
-  (`_OUTDOOR_SETTINGS`), anders krijg je "wet hair after swimming" in een server room.
+  opening) en `light`.
+- **De omgeving volgt het artikel** (sinds 2026-12-24, op verzoek): geen geloot
+  decor meer, maar een concrete plek waar het nieuws speelt of waar het product
+  gemaakt/gebruikt wordt (`build_scene_instruction()`). De beschrijving van de vrouw
+  (de openingen) blijft daarbij onaangeroerd. Bij stijl `outdoor` moet die plek
+  buiten liggen, anders krijg je "wet hair after swimming" in een serverruimte. Het
+  geheugen vraagt alleen nog af te wijken in pose, kleding en detail; de omgeving
+  mag terugkomen als het artikel erom vraagt.
 - **Geheugen:** `_remember_image()` zet een samenvatting van de laatste
   `IMAGE_RECENT_MEMORY` (6) beelden onder `recent` in `image_distribution.json`;
   die gaan mee met de opdracht af te wijken in pose, kleding, omgeving en detail.

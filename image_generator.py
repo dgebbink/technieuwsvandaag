@@ -160,7 +160,7 @@ def generate_person_variant() -> dict:
     kleding; het beeldmodel maakte daar steeds hetzelfde beeld van.
 
     Post: dict met keys people, gender, scene_population, ethnicity,
-          mention_ethnicity, style, setting en light. gender en scene_population
+          mention_ethnicity, style en light. gender en scene_population
           zijn afgeleid van people (voor de sekse-check en describe_variant).
           De teller in IMAGE_DISTRIBUTION_FILE is bijgewerkt.
     """
@@ -170,11 +170,8 @@ def generate_person_variant() -> dict:
     people = _pick_balanced("people", targets["people"], state)
     ethnicity = _pick_balanced("ethnicity", targets["ethnicity"], state)
     style = _pick_balanced("style", targets["style"], state)
-    settings = targets["setting"]
-    if style == "outdoor":
-        # Een buitenportret in een server room werkt niet; beperk de omgeving.
-        settings = {k: v for k, v in settings.items() if k in _OUTDOOR_SETTINGS} or settings
-    setting = _pick_balanced("setting", settings, state)
+    # De omgeving wordt sinds 2026-12-24 niet meer geloot: Claude kiest een plek
+    # die bij het artikel hoort (zie build_scene_instruction()).
     light = _pick_balanced("light", targets["light"], state)
 
     _save_distribution_state(state)
@@ -188,7 +185,6 @@ def generate_person_variant() -> dict:
         # Losse toggle, niet in de teller: noem de afkomst alleen bij een solo-persoon.
         "mention_ethnicity": random.random() < IMAGE_MENTION_ETHNICITY_PROBABILITY,
         "style": style,
-        "setting": setting,
         "light": light,
     }
     logger.info("Beeldvariant gekozen: %s", describe_variant(variant))
@@ -212,19 +208,6 @@ _PEOPLE_LABELS = {
     "none": "geen mensen",
 }
 
-# Omgeving, camerastandpunt en licht: kort gehouden, zodat Claude zelf invult hóé
-# het eruitziet. Lange vaste beschrijvingen leverden steeds hetzelfde beeld op.
-_SETTINGS = {
-    "home": "at home, in a lived-in kitchen or living room",
-    "street": "outdoors on a city street or square",
-    "transit": "on a train or tram, or in a station",
-    "cafe": "in a café or coffee bar",
-    "outdoors": "outside in nature: a park, a beach or a waterfront",
-    "workshop": "in a workshop or makerspace with tools and hardware",
-    "event": "at a stage, conference or live event",
-    "lab": "in a research lab or server room",
-    "office": "in an office or co-working space",
-}
 # Openingszinnen van de prompt (2026-12-20, op verzoek): elk nieuwsbeeld begint als
 # portret van één jonge vrouw; het artikel komt pas daarna, als één detail. Claude
 # mag haar, kleding en details aanpassen aan omgeving en artikel, maar houdt deze
@@ -247,18 +230,12 @@ _PORTRAIT_STYLES = {
         "shoulders, wearing a casual off-shoulder knit sweater"
     ),
 }
-_OUTDOOR_SETTINGS = ("street", "outdoors", "event")
 _LIGHTS = {
     "daylight": "soft natural daylight",
     "golden": "warm golden-hour sunlight",
     "evening": "warm indoor evening light",
     "dusk": "dusk, with the last daylight and colourful lights coming on",
     "overcast": "bright overcast daylight",
-}
-_SETTING_LABELS = {
-    "home": "thuis", "street": "straat", "transit": "trein/station", "cafe": "café",
-    "outdoors": "buiten", "workshop": "werkplaats", "event": "evenement",
-    "lab": "lab", "office": "kantoor",
 }
 _STYLE_LABELS = {
     "candid": "candid portret", "outdoor": "buitenportret", "intimate": "intiem portret",
@@ -276,8 +253,7 @@ def describe_variant(variant: dict) -> str:
     if people != "none":
         if variant.get("scene_population") == "solo" and variant.get("mention_ethnicity"):
             parts.append(variant.get("ethnicity", ""))
-    for key, labels in (("style", _STYLE_LABELS), ("setting", _SETTING_LABELS),
-                        ("light", _LIGHT_LABELS)):
+    for key, labels in (("style", _STYLE_LABELS), ("light", _LIGHT_LABELS)):
         if variant.get(key):
             parts.append(labels.get(variant[key], variant[key]))
     return " · ".join(p for p in parts if p)
@@ -315,10 +291,21 @@ def build_person_instruction(variant: dict) -> str:
 
 
 def build_scene_instruction(variant: dict) -> str:
-    """Omgeving en licht als één regel."""
+    """Omgeving en licht.
+
+    De omgeving komt sinds 2026-12-24 uit het artikel (op verzoek): een plek waar
+    het nieuws zich afspeelt of waar het over gaat, in plaats van een geloot decor
+    dat er los van stond. Een buitenportret blijft buiten, anders krijg je de
+    natte haren van de opening in een serverruimte.
+    """
+    outdoor = variant.get("style") == "outdoor"
     return (
-        f"Setting: {_SETTINGS.get(variant.get('setting'), _SETTINGS['office'])}. "
-        f"Light: {_LIGHTS.get(variant.get('light'), _LIGHTS['daylight'])}."
+        "Setting: place the scene in a real, specific location that belongs to this news "
+        "story: where it happens, or where the product, service or development it "
+        "is about is made, used or felt. Describe that place in a few concrete "
+        "words. Avoid a generic office unless the story is truly about office work. "
+        + ("The setting must be outdoors. " if outdoor else "")
+        + f"Light: {_LIGHTS.get(variant.get('light'), _LIGHTS['daylight'])}."
     )
 
 
@@ -448,8 +435,9 @@ def generate_image_prompt(title: str, article_text: str) -> tuple[str, dict, boo
     variant = generate_person_variant()
     recent = _recent_images(_load_distribution_state())
     recent_block = (
-        "Make it clearly different in pose, clothing, surroundings and article "
-        "detail from these recent images:\n" + "\n".join(f"- {r}" for r in recent) + "\n\n"
+        "Make it clearly different in pose, clothing and article detail from these "
+        "recent images (the setting follows the article, so it may repeat only if "
+        "the story calls for it):\n" + "\n".join(f"- {r}" for r in recent) + "\n\n"
     ) if recent else ""
 
     if variant.get("people") == "woman_solo":

@@ -135,12 +135,8 @@ IMAGE_DISTRIBUTION_TARGETS: dict = {
     "style": {
         "candid": 1, "outdoor": 1, "intimate": 1,
     },
-    # Kantoor nog maar ~1 op de 9: dat was het decor van vrijwel elk beeld.
-    # Bij stijl "outdoor" wordt alleen uit de buitenomgevingen gekozen.
-    "setting": {
-        "home": 1, "street": 1, "transit": 1, "cafe": 1, "outdoors": 1,
-        "workshop": 1, "event": 1, "lab": 1, "office": 1,
-    },
+    # Geen "setting" meer: de omgeving volgt sinds 2026-12-24 het artikel
+    # (build_scene_instruction() in image_generator.py).
     "light": {
         "daylight": 1, "golden": 1, "evening": 1, "dusk": 1, "overcast": 1,
     },
