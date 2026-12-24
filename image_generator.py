@@ -251,6 +251,26 @@ _GROUP_PORTRAIT_STYLES = {
         "wearing casual off-shoulder knit sweaters"
     ),
 }
+# Gemengde groep (2026-12-24, op verzoek): zelfde openingen, maar met precies één
+# man, die bewust in de minderheid en niet in het middelpunt staat.
+_MIXED_PORTRAIT_STYLES = {
+    "candid": (
+        "Candid natural light group portrait of three breathtaking young adult women "
+        "in their mid-20s and one young adult man, captivating eyes looking into the "
+        "lens, effortless messy hair, minimal no-makeup looks, natural freckles, "
+        "glowing skin, wearing simple white and neutral linen tops"
+    ),
+    "outdoor": (
+        "Natural outdoor photo of three gorgeous fit young adult women in their early "
+        "20s and one young adult man, sun-kissed skin, wet tousled hair after "
+        "swimming, warm genuine smiles, natural beauty without makeup, wearing casual"
+    ),
+    "intimate": (
+        "Intimate candid portrait of three stunning young adult women in their 20s and "
+        "one young adult man, soft alluring smiles, warm eyes, natural wavy hair "
+        "falling over their shoulders, wearing casual knit sweaters"
+    ),
+}
 _LIGHTS = {
     "daylight": "soft natural daylight",
     "golden": "warm golden-hour sunlight",
@@ -379,8 +399,11 @@ def _enforce_person_in_prompt(prompt: str, variant: dict) -> str:
             addition = " All the people in the scene are adult Gen Z women."
         # Altijd afbakenen: anders zet het model er "a colleague" (= een man) bij.
         addition += " No men appear anywhere in the frame."
-    elif people == "mixed_group" and not (has_women and has_men):
-        addition = " The group includes both adult Gen Z women and men."
+    elif people == "mixed_group":
+        if not (has_women and has_men):
+            addition = " The group is three adult Gen Z women and one adult Gen Z man."
+        # Altijd afbakenen: de man blijft in de minderheid en aan de rand.
+        addition += " Only one man appears, at the side; the women are the focus."
     elif people == "none" and (has_women or has_men):
         logger.warning("Variant zonder mensen, maar de prompt noemt toch iemand")
 
@@ -388,7 +411,7 @@ def _enforce_person_in_prompt(prompt: str, variant: dict) -> str:
         addition += " Everyone in the frame is an adult in their twenties."
         logger.warning("'adult' ontbrak in de prompt, aangevuld")
 
-    if addition.strip() and not addition.strip().startswith(("No men", "Everyone")):
+    if addition.strip() and not addition.strip().startswith(("No men", "Only one man", "Everyone")):
         logger.warning("Sekse ontbrak in de prompt (%s), aangevuld", describe_variant(variant))
 
     # Zelfde vangnet voor de afkomst: in de proef van 2026-11-21 liet Claude
@@ -480,6 +503,16 @@ def generate_image_prompt(title: str, article_text: str) -> tuple[str, dict, boo
             "The women are of varied backgrounds. They stay the clear focal point, "
             "together in one natural moment. Call them literally \"women\"; no men "
             "in the frame.\n"
+        )
+    elif variant.get("people") == "mixed_group":
+        opener = _MIXED_PORTRAIT_STYLES.get(variant.get("style"), _MIXED_PORTRAIT_STYLES["candid"])
+        subject = (
+            "Start the prompt with this opening and keep its wording, structure "
+            "and tone; you may only adapt the clothing and small details so they "
+            f"suit the setting:\n\"{opener} ...\"\n"
+            "They are of varied backgrounds. There is exactly ONE man: he stands at "
+            "the side, slightly behind the women, never in the centre. The women are "
+            "the clear focal point. Name the women and the man explicitly.\n"
         )
     else:
         subject = build_person_instruction(variant) + "\n"

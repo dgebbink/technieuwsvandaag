@@ -121,9 +121,12 @@ IMAGE_DISTRIBUTION_TARGETS: dict = {
     # jonge vrouwen in dezelfde stijl (_GROUP_PORTRAIT_STYLES). Daarvóór: 55% vrouw,
     # 20% vrouwengroep, 10% gemengd, 5% man, 10% niemand. De andere opties werken
     # nog; terugzetten = hier gewichten toevoegen.
+    # Sinds 2026-12-24 ook gemengd: drie vrouwen en één man aan de rand, de man
+    # bewust in de minderheid (_MIXED_PORTRAIT_STYLES). Groepen samen ~1 op de 4.
     "people": {
-        "woman_solo": 3,
+        "woman_solo": 6,
         "women_group": 1,
+        "mixed_group": 1,
     },
     "ethnicity": {
         "Black": 1,

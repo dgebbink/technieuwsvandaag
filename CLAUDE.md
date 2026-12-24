@@ -539,13 +539,17 @@ omgeving en artikel aanpassen. Het artikel komt erin als **één concreet detail
 (iets wat ze vasthoudt of iets in de omgeving). Daarvoor (2026-11-21 t/m 12-19)
 was het een gevarieerde mix van vrouwen, groepen, een man of geen mensen.
 
-- **~1 op de 4 is een groepsportret** (sinds 2026-12-24, op verzoek): twee of drie
-  jonge vrouwen, met openingen uit `_GROUP_PORTRAIT_STYLES` — dezelfde toon en
-  opbouw als de solo-openingen, met dezelfde stijlsleutels. Verhouding via
-  `people` in `IMAGE_DISTRIBUTION_TARGETS` (`woman_solo: 3`, `women_group: 1`).
+- **~1 op de 4 is een groepsportret** (sinds 2026-12-24, op verzoek), voor de helft
+  alleen vrouwen (twee of drie, `_GROUP_PORTRAIT_STYLES`) en voor de helft gemengd
+  (`_MIXED_PORTRAIT_STYLES`): drie vrouwen en **precies één man, aan de rand en
+  iets erachter** — mannen bewust ernstig in de minderheid.
+  `_enforce_person_in_prompt()` zet die afbakening er altijd achter, net als "No men"
+  bij een vrouwengroep. Dezelfde toon, opbouw en stijlsleutels als de
+  solo-openingen. Verhouding via `people` in `IMAGE_DISTRIBUTION_TARGETS`
+  (`woman_solo: 6`, `women_group: 1`, `mixed_group: 1`).
 - `generate_person_variant()` kiest via de teller uit `IMAGE_DISTRIBUTION_TARGETS`:
-  `people` (`woman_solo`/`women_group`; de man-, gemengde en geen-mensenpaden werken
-  nog, terugzetten = gewichten toevoegen in `config.py`), `ethnicity`, `style` (welke
+  `people` (de man-solo- en geen-mensenpaden werken nog, terugzetten = gewichten
+  toevoegen in `config.py`), `ethnicity`, `style` (welke
   opening) en `light`.
 - **De omgeving volgt het artikel** (sinds 2026-12-24, op verzoek): geen geloot
   decor meer, maar een concrete plek waar het nieuws speelt of waar het product
