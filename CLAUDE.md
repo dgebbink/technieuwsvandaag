@@ -456,13 +456,15 @@ implementaties zitten in het pakket `image_providers/` achter één interface
   > en WebDriver zet cookies alleen voor het domein waar de browser op dat moment
   > is — Gemini eist sinds november de `OSID` van `gemini.google.com`, dus
   > `authenticate()` bezoekt elke host uit `_COOKIE_HOSTS` apart.
-  > Twee valkuilen bij onderhoud: het beeld in de DOM is een **preview** van
-  > 1024px (de volle resolutie zit achter "Download" in het ⋯-menu óp het beeld —
-  > tot dec. 2026 een losse knop "Download full size image"; let op, er zijn meer
-  > knoppen met aria-label "More options", vandaar het zoeken vanaf "Edit image" — die een
-  > PNG in de downloadmap van de Selenium-container zet), en de pagina draait
-  > **Trusted Types**, dus de prompt moet met native WebDriver-typen ingevoerd
-  > worden — `innerHTML` wordt door de CSP geblokkeerd.
+  > Twee valkuilen bij onderhoud: **het beeld wordt uit de pagina gelezen, niet
+  > gedownload** (sinds 2026-12-24). Gemini toont het nu op volle resolutie
+  > (1344×756) als `blob:`-URL, en "Download" in het ⋯-menu levert in de
+  > Selenium-Firefox geen bestand meer op, ook niet met een native klik — dat gaf
+  > `download verscheen niet in de container`. `fetch()` op de blob blokkeert de
+  > pagina; een canvas + `toDataURL()` werkt wel (`_read_from_page()`). Is het
+  > DOM-beeld weer een kleine preview, dan valt hij terug op de downloadroute. En
+  > de pagina draait **Trusted Types**, dus de prompt moet met native
+  > WebDriver-typen ingevoerd worden — `innerHTML` wordt door de CSP geblokkeerd.
 - **Terugval bij een mislukt beeld, níét bij een misconfiguratie.** Levert de
   primaire provider geen beeld op (quota op, time-out), dan neemt de volgende
   schakel het over, met een `WARNING` in de log. Ontbreekt daarentegen de *key* van de primaire provider of is

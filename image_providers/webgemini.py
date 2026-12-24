@@ -25,11 +25,14 @@ Alle drie leveren hetzelfde op: `None`, waarna `generate_provider_image()`
 doorschuift naar de volgende provider. Er wordt daarom nergens een fout
 opgegooid — falen is hier een normale, verwachte uitkomst.
 
-Let op: het beeld in de DOM is een **verkleinde preview** (1024x572). De volle
-resolutie zit achter "Download" in het ⋯-menu op het beeld (tot dec. 2026 een
-losse knop "Download full size image"), die een PNG in de downloadmap van de
-Selenium-container zet. Die halen we eruit en schrijven we
-als JPEG weg.
+Het beeld ophalen gaat sinds 2026-12-24 via een canvas in de pagina zelf
+(`_read_from_page()`): Gemini toont het beeld nu op volle resolutie (1344x756) als
+`blob:`-URL, en "Download" in het ⋯-menu levert in de Selenium-Firefox geen
+bestand meer op — ook niet met een echte WebDriver-klik. `fetch()` op de blob
+wordt door de pagina geblokkeerd; tekenen op een canvas en `toDataURL()` werkt wél,
+want de blob is van dezelfde origin en het canvas raakt dus niet "tainted".
+Is het beeld in de DOM kleiner (vroeger een preview van 1024x572), dan valt hij
+terug op de downloadroute (`_download_full_size()`).
 """
 import logging
 import subprocess
@@ -54,6 +57,10 @@ logger = logging.getLogger(__name__)
 _IMAGE_REQUEST_PREFIX = (
     "Generate one photorealistic landscape photograph in 16:9 aspect ratio. "
 )
+
+# Smaller dan dit is het beeld in de DOM een preview en niet het volle beeld.
+_MIN_FULL_WIDTH = 1300
+
 
 class WebGeminiImageProvider(ImageProvider):
     """Beeld via de gratis Gemini-webinterface, aangestuurd met Selenium."""
@@ -86,6 +93,43 @@ class WebGeminiImageProvider(ImageProvider):
                 return True
         logger.warning("Web-Gemini: geen beeld binnen de tijd (quota op of UI gewijzigd)")
         return False
+
+    def _read_from_page(self, sid: str, dest_path: str) -> Optional[str]:
+        """Lees het getoonde beeld via een canvas uit de pagina, op volle resolutie.
+
+        Post: dest_path (JPEG) als het beeld minstens _MIN_FULL_WIDTH breed is,
+              anders None (dan is het een preview en moet de download het doen).
+        """
+        r = sess.js(sid, """
+          const img = [...document.querySelectorAll('img')]
+            .filter(i => i.naturalWidth >= 400 && i.naturalHeight >= 300).pop();
+          if (!img) return {err: 'geen beeld'};
+          const c = document.createElement('canvas');
+          c.width = img.naturalWidth; c.height = img.naturalHeight;
+          c.getContext('2d').drawImage(img, 0, 0);
+          try { return {w: c.width, h: c.height, data: c.toDataURL('image/png')}; }
+          catch (e) { return {err: String(e)}; }""")
+        if not isinstance(r, dict) or "data" not in r:
+            logger.warning("Web-Gemini: beeld uit de pagina lezen mislukt: %s",
+                           (r or {}).get("err") if isinstance(r, dict) else r)
+            return None
+        if r["w"] < _MIN_FULL_WIDTH:
+            logger.info("Web-Gemini: beeld in de pagina is een preview (%dx%d), probeer download",
+                        r["w"], r["h"])
+            return None
+        try:
+            import base64, io  # noqa: PLC0415
+            from PIL import Image  # noqa: PLC0415
+
+            raw = base64.b64decode(r["data"].split(",", 1)[1])
+            with Image.open(io.BytesIO(raw)) as im:
+                im.convert("RGB").save(dest_path, "JPEG", quality=92)
+        except Exception as exc:
+            logger.warning("Web-Gemini: omzetten naar JPEG mislukt: %s", exc)
+            return None
+        logger.info("Web-Gemini beeld opgeslagen (uit de pagina): %s (%dx%d)",
+                    dest_path, r["w"], r["h"])
+        return dest_path
 
     def _download_full_size(self, sid: str, dest_path: str) -> Optional[str]:
         """Klik 'Download full size image' en haal het bestand uit de container.
@@ -197,7 +241,8 @@ class WebGeminiImageProvider(ImageProvider):
                 return None
             if not self._wait_for_image(sid, deadline):
                 return None
-            return self._download_full_size(sid, dest_path)
+            return (self._read_from_page(sid, dest_path)
+                    or self._download_full_size(sid, dest_path))
         except Exception as exc:
             logger.warning("Web-Gemini: onverwachte fout: %s", exc)
             return None
